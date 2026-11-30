@@ -56,24 +56,16 @@ details, including how to fix the section mapping.
 
 ### 4. Run a review
 
-A review takes one to two hours, so run it on a compute node inside `tmux`, which
-keeps it running if your connection drops. Start `tmux` first, then the job:
+From the login node:
 
-    hostname                     # note this login node's name, to come back to it
-    tmux new -s review
-    ijob -A <your_allocation> -p standard -c 1 -t 3:00:00
-
-`ijob` waits until a compute node is free, then opens a shell on it; the prompt
-changes to that node's name. Continue in that same window:
-
-    module load miniforge texlive/2025
     cd ~/git/proposal-reviewer
-    python proposal_reviewer.py PROPOSAL.docx --config configs/<short-name>.yaml \
-        --models "uva:Kimi K2.5" "uva:Kimi K2.5" 2>&1 | tee ~/review.log
+    bash run_review.sh PROPOSAL.docx configs/<short-name>.yaml
 
-You can detach with `Ctrl-b d` and log out; the review keeps going. Come back with
-`tmux attach -t review` (see [Detaching and coming back](#detaching-and-coming-back)
-if that finds nothing). It is finished when the log ends with
+`run_review.sh` checks the config against the proposal and checks the UVA API, then
+submits the review as a batch job and prints where its log is. You can log out; the
+job keeps running, and it frees the compute node when it finishes. A review takes one
+to two hours. Follow it with the `tail -f` command the script prints; it is finished
+when the log ends with
 `Wrote per-model reports, keywords, and compliance_report_combined_...`.
 
 ### 5. Read the report
@@ -171,11 +163,11 @@ which is public, but never the draft.
 
 ### Choosing the models
 
-| Run | `--models` | `ijob` partition | Time (IGoR, 16 criteria) |
-|---|---|---|---|
-| UVA only | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `-p standard -c 1` | estimated 1.5 to 2 hours |
-| Hybrid | `"uva:Kimi K2.5" qwen2.5:32b` | `-p gpu --gres=gpu:1 -c 4` | 58 minutes (2026-11-19) |
-| Ollama only | `gemma3:27b qwen2.5:32b` | any GPU partition, e.g. `-p bii-gpu --gres=gpu:v100:1 -c 4` | |
+| Run | `run_review.sh` | `--models` | Partition | Time (IGoR, 16 criteria) |
+|---|---|---|---|---|
+| UVA only | (default) | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `standard`, 1 core | estimated 1.5 to 2 hours |
+| Hybrid | `--hybrid` | `"uva:Kimi K2.5" qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | 58 minutes (2026-11-19) |
+| Ollama only | `--ollama` | `gemma3:27b qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | |
 
 - **UVA only** needs no GPU and no Ollama. Both slots are the same model, so the
   combined report says so: two samples show whether a score is stable, not whether
@@ -187,18 +179,49 @@ which is public, but never the draft.
       cd ~/git/proposal-reviewer
       bash setup_rivanna.sh --pull-models     # about 43 GB into your home directory
 
-  Each run then needs `ollama serve` started on the compute node (step 3 below), and
-  the general `gpu` partition, because the UVA API refuses `bii-gpu`. Of the 58
+  Each run then needs `ollama serve` on the compute node, which `run_review.sh`
+  starts for you, and the general `gpu` partition, because the UVA API refuses
+  `bii-gpu`. Of the 58
   minutes on 2026-11-19, Kimi took 46 to score 16 criteria, `qwen2.5:32b` took 6 on
   an RTX A6000, and the synthesis took 6.
-- **Ollama only** needs no UVA key. It needs the same one-time
-  `bash setup_rivanna.sh --pull-models` as a hybrid run, and `ollama serve` in each
-  job.
+- **Ollama only** needs no UVA key, and the same one-time
+  `bash setup_rivanna.sh --pull-models` as a hybrid run. If you run it interactively
+  instead, any GPU partition works, including `bii-gpu` with `--gres=gpu:v100:1`.
 
 A UVA-only run just waits on HTTP, so one core is enough. With local Ollama, 2 to 4
 cores is plenty for a GPU-resident model; more buys nothing.
 
-### The full sequence
+### Submitting with run_review.sh
+
+    bash run_review.sh PROPOSAL CONFIG [--uva | --hybrid | --ollama] [options]
+
+Run it on a login node. Before submitting, it:
+
+1. checks that the config declares the `uva` provider (UVA and hybrid runs);
+2. dry-runs the config against the proposal, and refuses to submit if a criterion
+   finds no section, since that criterion would score 0 (`--force` overrides);
+3. checks the UVA API (UVA and hybrid runs), and that Ollama and the models are
+   installed (hybrid and Ollama-only runs).
+
+The job loads `miniforge` and `texlive/2025`, starts `ollama serve` when the run
+needs it (and stops it afterwards), and runs the review. If another Ollama already
+answers on the node, which can happen on a shared GPU node, the job stops rather
+than send the draft to a server that is not yours. Resubmit if that happens.
+
+Options:
+
+- `--account NAME`: the Slurm allocation. Not needed if you have only one.
+- `--time H:MM:SS`: the time limit, default `3:00:00`.
+- `--outdir DIR`: write the reports there instead of beside the proposal.
+- `--mail`: email `<computing-id>@virginia.edu` when the job ends or fails.
+
+Logs go to `~/review-logs/review-<proposal>-<jobid>.log`. Check on a job with
+`squeue -j <jobid>`, and cancel it with `scancel <jobid>`.
+
+### Running interactively (tmux and ijob)
+
+To watch a review in your terminal instead of a log file, run it yourself on a
+compute node.
 
 **Order matters: start tmux on the login node, then `ijob` inside it.** The other way
 round, a dropped connection kills the job.
@@ -207,7 +230,8 @@ round, a dropped connection kills the job.
     hostname                            # e.g. udc-ba38-32c0; you need it to reattach
     tmux new -s review
 
-    # 2. Inside tmux, claim a compute node (partition from the table above)
+    # 2. Inside tmux, claim a compute node (partition from the table above;
+    #    find your allocation with `allocations`)
     ijob -A <your_allocation> -p gpu --gres=gpu:1 -c 4 -t 3:00:00
 
     # 3. ijob has now opened a shell on the compute node. Set it up:
@@ -308,8 +332,9 @@ Each step checks first and skips what is already done, so it is safe to run agai
 for example to add Ollama later. It:
 
 1. Installs PyYAML for the `miniforge` module's Python. Rivanna's system `python3`
-   is 3.6, which is too old for the engine. This is why every session needs
-   `module load miniforge`.
+   is 3.6, which is too old for the engine. `run_review.sh` loads `miniforge` for
+   you; run `module load miniforge` yourself before `draft_config.py` or an
+   interactive review.
 2. Installs pandoc 3.1.11 into `~/.local/bin`. The system pandoc (2.0.6) is too old
    for two reasons: it writes setext headings the section parser cannot see, and
    its LaTeX output no longer compiles under TeX Live 2025.

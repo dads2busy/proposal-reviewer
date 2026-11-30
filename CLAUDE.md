@@ -61,6 +61,9 @@ measured on a 318-token prompt and does not survive at real section sizes.
   mapping from a dry run, by calling the same backends. Its prompt is the one in
   `docs/new-config-prompt.md` (parsed from between the `---` lines, so keep that
   layout), and its checker must accept every example config (a test enforces it).
+- `run_review.sh` / `setup_rivanna.sh`: Rivanna wrappers. `run_review.sh` checks,
+  then `sbatch`es one review; it picks the partition from the mode (`standard` for
+  UVA-only, `gpu` for hybrid, never `bii-gpu`, which the UVA API refuses).
 - `configs/*.yaml` — one per funding opportunity: criteria, point caps, section map,
   keywords, model picks. **Adding a proposal = adding a config, never editing the engine.**
 - Pipeline: extract text → parse numbered sections → (`--dry-run` stops here) → ping

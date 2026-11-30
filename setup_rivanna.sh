@@ -21,7 +21,7 @@
 #   6. With --pull-models: gemma3:27b and qwen2.5:32b into ~/.ollama (about 41 GB).
 #   7. Checks that this node can reach the UVA API.
 #
-# Each session before a review, you still need:  module load miniforge texlive/2025
+# Then run reviews with run_review.sh, which loads the modules a review needs.
 
 set -euo pipefail
 
@@ -187,12 +187,13 @@ if [ "$check" = 1 ] && key_set; then
 fi
 
 step "Done"
+mode_flag=""; [ "$with_ollama" = 1 ] && mode_flag=" [--hybrid]"
 cat <<EOF
-    Before each review, in the shell that runs it:
+    To run a review, from a login node:
+        cd $REPO
+        bash run_review.sh PROPOSAL CONFIG$mode_flag
+    It submits the review as a batch job; see README.md for the options.
+
+    To run one interactively instead (tmux and ijob), load these first:
         module load miniforge texlive/2025
 EOF
-[ "$with_ollama" = 1 ] && cat <<EOF
-    and, for local models, on the GPU node:
-        ollama serve > /tmp/ollama-\$USER.log 2>&1 &
-EOF
-echo "    Then follow \"Running a review on HPC, step by step\" in README.md."
