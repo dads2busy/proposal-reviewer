@@ -60,32 +60,37 @@ not work from a laptop, even on the VPN; see [Model backends](#model-backends).
 
 ### B. UVA HPC (Rivanna / Afton)
 
-No root is needed; everything installs into your home directory. Do this once:
+No root is needed; everything installs into your home directory. On a login node,
+do this once:
 
-    # 1. Clone
-    git clone git@github.com:dads2busy/proposal-reviewer.git ~/git/proposal-reviewer
+    git clone https://github.com/dads2busy/proposal-reviewer.git ~/git/proposal-reviewer
     cd ~/git/proposal-reviewer
+    bash setup_rivanna.sh                # UVA RC GenAI only
+    bash setup_rivanna.sh --pull-models  # also local Ollama and its two models (~43 GB)
 
-    # 2. pandoc >= 3. The system pandoc (/usr/bin/pandoc) is 2.0.6, which is too old
-    #    for two separate reasons: it writes setext headings the section parser
-    #    cannot see, and its LaTeX output no longer compiles under TeX Live 2025.
-    mkdir -p ~/.local/bin
-    curl -sSL https://github.com/jgm/pandoc/releases/download/3.1.11/pandoc-3.1.11-linux-amd64.tar.gz \
-        | tar xz -C /tmp
-    cp /tmp/pandoc-3.1.11/bin/pandoc ~/.local/bin/
+`setup_rivanna.sh` checks each step first and skips what is already done, so it is
+safe to run again, for example to add Ollama later. It:
 
-    # 3. ~/.local/bin must come BEFORE /usr/bin, or you silently get 2.0.6 back
-    grep -q '.local/bin' ~/.bashrc || echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.bashrc
-    source ~/.bashrc
-    pandoc --version | head -1          # must report 3.x
+1. Installs PyYAML for the `miniforge` module's Python. Rivanna's system `python3`
+   is 3.6, which is too old for the engine.
+2. Installs pandoc 3.1.11 into `~/.local/bin`. The system pandoc (2.0.6) is too old
+   for two reasons: it writes setext headings the section parser cannot see, and
+   its LaTeX output no longer compiles under TeX Live 2025.
+3. Puts `~/.local/bin` ahead of `/usr/bin` in `~/.bashrc`, or you silently get
+   pandoc 2.0.6 back.
+4. Creates `.env` (mode 600) and asks for your UVA API key. Get one at
+   [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu): log in with
+   NetBadge, then Settings, Account, API Keys.
+5. With `--with-ollama` or `--pull-models`, installs Ollama 0.33.2 into `~/.local`.
+   `--pull-models` also downloads `gemma3:27b` (17 GB) and `qwen2.5:32b` (24 GB) into
+   `~/.ollama`.
+6. Checks that the node can reach the UVA API.
 
-    # 4. Python dependency (pdftotext is already at /usr/bin/pdftotext)
-    pip install --user pyyaml
+Every session that runs a review needs these modules (the script reminds you):
 
-    # 5. API key for UVA RC GenAI (.env.example says where to get it)
-    cp .env.example .env && chmod 600 .env
+    module load miniforge texlive/2025
 
-Then confirm that the node can authenticate:
+To check the UVA API from another node later:
 
     python proposal_reviewer.py --config configs/uva-kimi-example.yaml --check-provider
 
@@ -95,16 +100,11 @@ different one. Whether the API answers depends on the node, not the key (see
 
 #### Local Ollama on HPC (optional)
 
-Ollama runs on a GPU compute node without root. Install the Linux release archive
-(`ollama-linux-amd64`, from the
-[Ollama releases page](https://github.com/ollama/ollama/releases)) into `~/.local`,
-so that you have `~/.local/bin/ollama` and its CUDA libraries in
-`~/.local/lib/ollama/`. The binary finds them relative to itself. Then pull the
-models once:
-
-    ollama serve &                      # needed even to pull
-    ollama pull gemma3:27b              # 17 GB
-    ollama pull qwen2.5:32b             # 24 GB; both land in ~/.ollama
+Ollama runs on a GPU compute node without root. `setup_rivanna.sh --pull-models`
+installs the Linux release into `~/.local`, so that you have `~/.local/bin/ollama`
+and its CUDA libraries in `~/.local/lib/ollama/` (the binary finds them relative to
+itself), and pulls both models into `~/.ollama`. Rivanna also has an
+`ollama/0.23.4` module, but this repo is tested with the newer 0.33.2.
 
 **Nothing starts the server for you.** The engine does not launch Ollama. Start
 `ollama serve` in every job, on the compute node, before the review; it stops when
@@ -282,7 +282,7 @@ round, a dropped connection kills the job.
     # 2-4 cores is plenty for a GPU-resident model; more buys nothing.
 
     # 3. On the compute node, set up the shell
-    module load texlive/2025
+    module load miniforge texlive/2025
     cd ~/git/proposal-reviewer
     ollama serve > /tmp/ollama-$USER.log 2>&1 &   # local Ollama only
 
