@@ -655,8 +655,10 @@ def check_providers(cfg, models, environ=None, transport=None):
     for label, ref in zip(labels, models):
         pname, bare = providers.split_model_ref(ref, known)
         try:
+            # outage_wait=0: a full call waits out a short service outage, but
+            # the ping answers "can this node reach it?" and must answer now.
             fn = providers.make_chat_fn(cfg, pname, environ=environ,
-                                        transport=transport)
+                                        transport=transport, outage_wait=0)
             # A local ping is the call that loads the model, which off GPFS can
             # outlast a minute. Loading it at the run's num_ctx also spares the
             # first real call a reload.

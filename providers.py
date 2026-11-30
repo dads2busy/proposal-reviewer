@@ -144,6 +144,14 @@ def provider_spec(cfg, name):
 
 MAX_HTTP_ATTEMPTS = 3
 
+# How long a remote call keeps retrying a refused connection. On 2026-11-30
+# UVA's service refused every connection for about five minutes (a restart),
+# and a review ended halfway. A refusal is retried with growing waits, on its
+# own budget, so the usual retries are still there once the service returns.
+# Pings pass outage_wait=0, so a node that cannot reach the service is told at
+# once. Local Ollama never waits: refused there means `ollama serve` is down.
+OUTAGE_WAIT = 300
+
 # A connection that opens and then fails mid-reply. urllib wraps errors raised
 # while connecting in URLError, but not these, which arrive during the read.
 # UVA's service produced the first two from HPC nodes on 2026-11-19. They are
@@ -243,8 +251,13 @@ def _parse_ollama_reply(raw):
     return content
 
 
+def _is_refused(err):
+    reason = getattr(err, "reason", None)
+    return isinstance(reason, ConnectionRefusedError) or "refused" in str(reason).lower()
+
+
 def make_chat_fn(cfg, provider_name, temperature=0.2, transport=None,
-                 environ=None, sleep=None):
+                 environ=None, sleep=None, outage_wait=OUTAGE_WAIT):
     """Build a chat callable for one provider.
 
     Returned signature is (model, system_prompt, user_prompt, timeout=900,
@@ -319,7 +332,8 @@ def make_chat_fn(cfg, provider_name, temperature=0.2, transport=None,
                   file=sys.stderr)
             sleep(wait)
 
-        for attempt in range(MAX_HTTP_ATTEMPTS):
+        attempt, waited, refusals = 0, 0, 0
+        while attempt < MAX_HTTP_ATTEMPTS:
             try:
                 raw = transport(url, body, dict(headers), timeout)
                 try:
@@ -347,6 +361,7 @@ def make_chat_fn(cfg, provider_name, temperature=0.2, transport=None,
                         f"laptop even with a valid key.") from e
                 if e.code == 429 and attempt < MAX_HTTP_ATTEMPTS - 1:
                     backoff(attempt, f"HTTP {e.code}")
+                    attempt += 1
                     continue
                 if e.code == 429:
                     raise ProviderError(
@@ -354,10 +369,27 @@ def make_chat_fn(cfg, provider_name, temperature=0.2, transport=None,
                         f"{MAX_HTTP_ATTEMPTS} attempts (HTTP 429).") from e
                 if e.code >= 500 and attempt < MAX_HTTP_ATTEMPTS - 1:
                     backoff(attempt, f"HTTP {e.code}")
+                    attempt += 1
                     continue
                 raise ProviderError(
                     f"{provider_name}: {host} returned HTTP {e.code}.") from e
             except urllib.error.URLError as e:
+                if kind != "ollama" and _is_refused(e):
+                    wait = min(15 * 2 ** refusals, 60)     # 15, 30, 60, 60, ...
+                    if waited + wait <= outage_wait:
+                        print(f"  {provider_name}: {host} refused the connection; "
+                              f"the service may be restarting. Retrying in {wait}s "
+                              f"({waited}s of up to {outage_wait}s waited)",
+                              file=sys.stderr)
+                        sleep(wait)
+                        waited += wait
+                        refusals += 1
+                        continue
+                    if waited:
+                        raise ProviderError(
+                            f"{provider_name}: {host} still refused connections "
+                            f"after {waited}s of retrying. The service is down; "
+                            f"try again later.") from e
                 raise ProviderError(
                     f"{provider_name}: cannot reach {host} ({e.reason}). "
                     f"{unreachable_hint}") from e
@@ -369,6 +401,7 @@ def make_chat_fn(cfg, provider_name, temperature=0.2, transport=None,
                         f"the server may be stuck.") from e
                 if attempt < MAX_HTTP_ATTEMPTS - 1:
                     backoff(attempt, type(e).__name__)
+                    attempt += 1
                     continue
                 raise ProviderError(
                     f"{provider_name}: {host} dropped the reply "

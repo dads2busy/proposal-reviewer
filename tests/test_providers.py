@@ -443,6 +443,82 @@ class TestMakeChatFn(unittest.TestCase):
             fn("Kimi K2.5", "sys", "user")
         self.assertIn("example.invalid", str(ctx.exception))
 
+    def _refusing(self, fail_times, provider="uva", cfg=None, **kw):
+        """A transport refusing `fail_times` connections, then answering. Returns
+        (fn, calls, sleeps)."""
+        calls, sleeps = [], []
+
+        def transport(url, body, headers, timeout):
+            calls.append(1)
+            if len(calls) <= fail_times:
+                raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+            return _reply_for(url, "recovered")
+
+        fn = make_chat_fn(self.CFG if cfg is None else cfg, provider, transport=transport,
+                          environ={"TEST_KEY": "sk-test"}, sleep=sleeps.append, **kw)
+        return fn, calls, sleeps
+
+    def test_refused_connection_to_a_remote_service_waits_it_out(self):
+        # UVA's service refused every connection for about five minutes on
+        # 2026-11-30 (a restart), which ended a review halfway through.
+        import contextlib, io
+        fn, calls, sleeps = self._refusing(fail_times=4)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(fn("Kimi K2.5", "sys", "user"), "recovered")
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(sleeps, [15, 30, 60, 60])
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 4)
+        self.assertIn("refused", lines[0])
+        self.assertIn("example.invalid", lines[0])
+
+    def test_refused_retries_do_not_use_up_the_other_retries(self):
+        # After the service comes back, a dropped reply still gets its usual
+        # three attempts.
+        import http.client
+        calls = []
+
+        def transport(url, body, headers, timeout):
+            calls.append(1)
+            if len(calls) <= 3:
+                raise urllib.error.URLError(ConnectionRefusedError(111, "refused"))
+            if len(calls) <= 5:
+                raise http.client.IncompleteRead(b"")
+            return _reply("recovered")
+
+        fn = make_chat_fn(self.CFG, "uva", transport=transport,
+                          environ={"TEST_KEY": "sk-test"}, sleep=lambda s: None)
+        self.assertEqual(fn("Kimi K2.5", "sys", "user"), "recovered")
+
+    def test_refused_connection_gives_up_after_the_outage_wait(self):
+        fn, calls, sleeps = self._refusing(fail_times=999)
+        with self.assertRaises(ProviderError) as ctx:
+            fn("Kimi K2.5", "sys", "user")
+        self.assertLessEqual(sum(sleeps), providers.OUTAGE_WAIT)
+        self.assertGreater(sum(sleeps), providers.OUTAGE_WAIT - 60)
+        msg = str(ctx.exception)
+        self.assertIn("example.invalid", msg)
+        self.assertIn(f"{sum(sleeps)}s", msg)
+
+    def test_outage_wait_zero_fails_at_once(self):
+        # The pre-run ping and --check-provider pass 0, so a node that cannot
+        # reach the service says so immediately instead of after five minutes.
+        fn, calls, sleeps = self._refusing(fail_times=999, outage_wait=0)
+        with self.assertRaises(ProviderError):
+            fn("Kimi K2.5", "sys", "user")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sleeps, [])
+
+    def test_refused_local_ollama_fails_at_once(self):
+        # Refused on localhost means `ollama serve` is not running; waiting
+        # would only delay the message that says how to start it.
+        fn, calls, sleeps = self._refusing(fail_times=999, provider="ollama", cfg={})
+        with self.assertRaises(ProviderError) as ctx:
+            fn("gemma3:27b", "sys", "user")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("ollama serve", str(ctx.exception))
+
     def _unreachable(self, cfg, provider, model, environ=None):
         def transport(url, body, headers, timeout):
             raise urllib.error.URLError("Connection refused")
@@ -665,6 +741,25 @@ class TestCheckProviders(unittest.TestCase):
                                environ={}, transport=transport)
         self.assertFalse(rows[0][1])
         self.assertTrue(rows[1][1])
+
+    def test_refused_connection_fails_the_check_at_once(self):
+        # A full call waits out a short outage; the ping must not, or a node
+        # that cannot reach the service would take five minutes to say so.
+        from unittest import mock
+        calls = []
+
+        def transport(url, body, headers, timeout):
+            calls.append(1)
+            raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+        with mock.patch.object(providers.time, "sleep") as slept:
+            rows = check_providers(self.CFG, ["uva:Kimi K2.5", "uva:Kimi K2.5"],
+                                   environ={"TEST_KEY": "sk-test"},
+                                   transport=transport)
+        self.assertEqual(len(calls), 2)          # one per slot
+        slept.assert_not_called()
+        self.assertFalse(rows[0][1])
+        self.assertIn("example.invalid", rows[0][2])
 
     def test_rows_carry_the_slot_labels(self):
         rows = check_providers(self.CFG, ["uva:Kimi K2.5", "uva:Kimi K2.5"],
