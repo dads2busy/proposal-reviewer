@@ -63,7 +63,8 @@ keeps it running if your connection drops. Start `tmux` first, then the job:
     tmux new -s review
     ijob -A <your_allocation> -p standard -c 1 -t 3:00:00
 
-On the compute node:
+`ijob` waits until a compute node is free, then opens a shell on it; the prompt
+changes to that node's name. Continue in that same window:
 
     module load miniforge texlive/2025
     cd ~/git/proposal-reviewer
@@ -209,7 +210,7 @@ round, a dropped connection kills the job.
     # 2. Inside tmux, claim a compute node (partition from the table above)
     ijob -A <your_allocation> -p gpu --gres=gpu:1 -c 4 -t 3:00:00
 
-    # 3. On the compute node, set up the shell
+    # 3. ijob has now opened a shell on the compute node. Set it up:
     module load miniforge texlive/2025
     cd ~/git/proposal-reviewer
     ollama serve > /tmp/ollama-$USER.log 2>&1 &   # hybrid and Ollama-only runs
