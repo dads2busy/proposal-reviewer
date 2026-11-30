@@ -11,8 +11,13 @@ nothing, so you can review it again after every revision.
 
 ## Quick start (UVA HPC)
 
-This is the simplest path: UVA's Kimi model only, no GPU. It assumes a UVA Research
-Computing account and an allocation (run `allocations` on Rivanna to see yours).
+This is the simplest path: UVA's Kimi model only, no GPU. Before you start, you
+need:
+
+- a UVA Research Computing account, so that you can log in to Rivanna;
+- membership in an allocation, which the allocation's owner (usually your PI) adds
+  you to. Run `allocations` on Rivanna to see yours;
+- access to UVA's RC GenAI service (see step 1).
 
 ### 1. Get a UVA API key
 
@@ -62,10 +67,14 @@ From the login node:
     bash run_review.sh PROPOSAL.docx configs/<short-name>.yaml
 
 `run_review.sh` checks the config against the proposal and checks the UVA API, then
-submits the review as a batch job and prints where its log is. You can log out; the
-job keeps running, and it frees the compute node when it finishes. A review takes one
-to two hours. Follow it with the `tail -f` command the script prints; it is finished
-when the log ends with
+submits the review as a batch job and prints where its log is. If you belong to more
+than one allocation, it asks you to name one with `--account NAME`.
+
+You can log out; the job keeps running, and it frees the compute node when it
+finishes. The job may wait in the queue before it starts; `squeue -j <jobid>` shows
+`PENDING` until then, and the log file appears when it starts. A review then takes
+one to two hours. Follow it with the `tail -f` command the script prints; it is
+finished when the log ends with
 `Wrote per-model reports, keywords, and compliance_report_combined_...`.
 
 ### 5. Read the report
@@ -362,9 +371,9 @@ What we have observed so far:
 
 | Where | UVA API | Last checked |
 |---|---|---|
-| Login node | allowed | 2026-11-19 |
-| `standard` partition | allowed | 2026-09-02 |
-| `gpu` partition | allowed | 2026-11-19 |
+| Login node | allowed | 2026-11-30 |
+| `standard` partition | allowed | 2026-11-30 |
+| `gpu` partition | allowed | 2026-11-30 |
 | `bii-gpu` partition | **401** | 2026-11-19 |
 | VPN-connected laptop | **401** | 2026-08-25 |
 
