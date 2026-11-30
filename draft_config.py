@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""
+draft_config.py: have a model draft a reviewer config from a solicitation.
+
+Sends the solicitation, the three example configs, the config schema
+(.claude/rules/writing-configs.md) and the prompt in docs/new-config-prompt.md to
+a model, checks the YAML it returns, and writes it under configs/. A second mode
+revises the section mapping of an existing config from a dry run against the draft.
+
+The model defaults to UVA's RC GenAI service, so like a review this must run on an
+HPC node the UVA API accepts. A local Ollama model works too (--model qwen2.5:32b).
+No commercial provider is ever called.
+
+Usage:
+    # Draft a config from the solicitation (several files are fine, e.g. a
+    # program description and a separate evaluation-criteria appendix)
+    python draft_config.py SOLICITATION.pdf [MORE.pdf ...] --out configs/new-opportunity.yaml
+
+    # Same, then dry-run it against the proposal draft
+    python draft_config.py SOLICITATION.pdf --out configs/new-opportunity.yaml \\
+        --proposal DRAFT.docx
+
+    # Fix the section mapping of an existing config from a dry run
+    python draft_config.py --revise configs/new-opportunity.yaml --proposal DRAFT.docx
+
+    # Send only part of a long PDF solicitation
+    python draft_config.py SOLICITATION.pdf --pages 30-48 --out configs/new.yaml
+
+The model's notes (a table tracing each criterion to the solicitation, and anything
+it was unsure of) go to <out>.notes.md beside the config. Read them, and check every
+criterion and point value against the solicitation before running a review.
+"""
+
+import argparse, contextlib, io, re, shlex, shutil, subprocess, sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    sys.exit("Missing dependency: pyyaml.  Install with:  pip install pyyaml")
+
+import providers
+from providers import ProviderError
+from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
+                               dry_run, extract_text, parse_sections, resolve_group)
+
+REPO = Path(__file__).resolve().parent
+PROMPT_DOC = REPO / "docs" / "new-config-prompt.md"
+SCHEMA_DOC = REPO / ".claude" / "rules" / "writing-configs.md"
+EXAMPLES = [REPO / "configs" / n for n in
+            ("cdc-ip-26-0102.yaml", "arpa-h-igor.yaml", "doe-genesis-16a.yaml")]
+DEFAULT_MODEL = "uva:Kimi K2.5"
+
+# About 75k tokens. Kimi K2.5 takes far more, but a solicitation this long is
+# mostly boilerplate, and --pages is the better answer than a bigger cap.
+MAX_SOLICITATION_CHARS = 300_000
+MAX_ATTEMPTS = 2           # one retry, carrying the problems found, on an unusable reply
+CALL_TIMEOUT = 1200        # the reply is a full config, often 20k+ characters
+MAX_HEADING_LINES = 400
+DRYRUN_PLACEHOLDER = "[paste dry-run output here]"
+
+# CDC's list. An LLM working from the examples tends to copy it into every new
+# config, and the review then recommends attachments nobody asked for.
+CDC_REQUIRED = {"data management plan", "letter of support", "letters of support",
+                "organizational chart", "org chart"}
+
+SYSTEM = ("You write YAML configuration files for a grant-proposal compliance "
+          "reviewer. Follow the schema and the instructions you are given. Base the "
+          "rubric only on the solicitation.")
+
+
+class DraftError(Exception):
+    """The model's reply could not be turned into a usable config."""
+
+
+# ── prompt text ─────────────────────────────────────────────────────
+def load_prompts(doc_text):
+    """(draft_prompt, revise_prompt) from docs/new-config-prompt.md.
+
+    The doc is the one copy of the prompt, shared by people pasting it into a
+    chat and by this script. Each prompt sits between a pair of `---` lines."""
+    parts = re.split(r"^---[ \t]*$", doc_text, flags=re.M)
+    if len(parts) != 5:
+        raise DraftError(f"{PROMPT_DOC.name} should hold two prompts, each between "
+                         f"a pair of '---' lines; found {len(parts) - 1} such lines.")
+    draft, revise = parts[1].strip(), parts[3].strip()
+    if DRYRUN_PLACEHOLDER not in revise:
+        raise DraftError(f"The follow-up prompt in {PROMPT_DOC.name} has lost its "
+                         f"{DRYRUN_PLACEHOLDER!r} placeholder.")
+    return draft, revise
+
+
+def attach(name, text):
+    return f"=== FILE: {name} ===\n{text.strip()}\n=== END FILE: {name} ==="
+
+
+def draft_user_prompt(draft_prompt, solicitation, examples, schema_text):
+    """`solicitation` is a list of (file name, text), one per solicitation file."""
+    files = [attach(f"solicitation ({name})", text) for name, text in solicitation]
+    files += [attach(p.name, p.read_text()) for p in examples]
+    files.append(attach("writing-configs.md", schema_text))
+    return draft_prompt + "\n\nThe attached files follow.\n\n" + "\n\n".join(files)
+
+
+def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
+                       schema_text):
+    text = revise_prompt.replace(DRYRUN_PLACEHOLDER, dryrun_text.strip())
+    text += ("\n\nThe config as it stands:\n\n```yaml\n" + config_text.strip()
+             + "\n```")
+    if headings:
+        text += ("\n\nThese are the heading-like lines in the draft, in order, for "
+                 "writing `heading_patterns` if the mapping needs them:\n\n"
+                 + "\n".join(headings))
+    text += ("\n\nChange only what the mapping needs: `section`, `group`, "
+             "`heading_patterns`, `stop_marker`, `max_section_chars` and `num_ctx`. "
+             "Keep every criterion, point value and look_for as it is.")
+    return text + "\n\n" + attach("writing-configs.md", schema_text)
+
+
+_HEADING = re.compile(r"^\s*(\*\*)?(\d+(\.\d+)+[.):]?|\d+[.):]|[A-Z]{1,5}\d*[.):])\s+[A-Za-z]")
+
+
+def heading_lines(text, limit=MAX_HEADING_LINES):
+    """Lines of the draft that look like headings: markdown `#` lines, and short
+    lines that open with a number or a short code such as "TA1.".
+
+    Sent only to the model doing the revision, which runs on UVA or local
+    Ollama, never a commercial service."""
+    out = []
+    for ln in text.splitlines():
+        s = ln.strip()
+        if not s or "...." in s:
+            continue
+        if s.startswith("#") or (len(s) <= 120 and _HEADING.match(s)):
+            out.append(s[:160])
+            if len(out) >= limit:
+                break
+    return out
+
+
+# ── reply handling ──────────────────────────────────────────────────
+_FENCE = re.compile(r"```ya?ml[ \t]*\n(.*?)```", re.S | re.I)
+
+
+def split_reply(reply):
+    """(yaml_text, notes) from a model reply. The YAML is the longest ```yaml
+    block; the notes are everything else. A reply that is bare YAML also works."""
+    blocks = list(_FENCE.finditer(reply))
+    if blocks:
+        best = max(blocks, key=lambda m: len(m.group(1)))
+        notes = (reply[:best.start()] + reply[best.end():]).strip()
+        return best.group(1).strip() + "\n", notes
+    try:
+        if isinstance(yaml.safe_load(reply), dict):
+            return reply.strip() + "\n", ""
+    except yaml.YAMLError:
+        pass
+    raise DraftError("The reply has no ```yaml block.")
+
+
+def _walk_keys(node):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield k
+            yield from _walk_keys(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk_keys(v)
+
+
+def check_config(cfg):
+    """(errors, warnings) for a config dict.
+
+    Errors make the config unusable, or break a project rule, and trigger a retry.
+    Warnings are for a person to look at."""
+    errors, warnings = [], []
+    if not isinstance(cfg, dict):
+        return ["The YAML is not a mapping of keys to values."], []
+
+    if "api_key" in set(_walk_keys(cfg)):
+        errors.append("The config holds an `api_key`. Keys must come from the "
+                      "environment via `api_key_env`.")
+
+    models = cfg.get("models")
+    if not isinstance(models, list) or len(models) != 2:
+        errors.append("`models` must list exactly two models.")
+
+    crits = cfg.get("criteria")
+    if not isinstance(crits, list) or not crits:
+        errors.append("`criteria` is missing or empty.")
+        crits = []
+    for i, c in enumerate(crits, 1):
+        if not isinstance(c, dict):
+            errors.append(f"Criterion {i} is not a mapping.")
+            continue
+        label = c.get("name") or f"criterion {i}"
+        for key in ("section", "name", "max", "look_for"):
+            if c.get(key) in (None, ""):
+                errors.append(f"{label}: missing `{key}`.")
+        mx = c.get("max")
+        if mx is not None and (isinstance(mx, bool) or not isinstance(mx, (int, float))
+                               or mx <= 0):
+            errors.append(f"{label}: `max` must be a positive number, not {mx!r}.")
+        if str(c.get("section")) in ("*", "all") and not c.get("group"):
+            errors.append(f"{label}: `section: \"*\"` needs a `group`.")
+
+    for i, k in enumerate(cfg.get("keywords") or [], 1):
+        if not isinstance(k, dict) or not k.get("pattern") or not k.get("category"):
+            errors.append(f"Keyword {i} needs a `pattern` and a `category`.")
+            continue
+        try:
+            re.compile(k["pattern"])
+        except re.error as e:
+            errors.append(f"Keyword {k['pattern']!r} is not a valid regex ({e}).")
+
+    for i, h in enumerate(cfg.get("heading_patterns") or [], 1):
+        if not isinstance(h, dict) or not h.get("pattern") or h.get("id") in (None, ""):
+            errors.append(f"heading_patterns entry {i} needs a `pattern` and an `id`.")
+            continue
+        try:
+            re.compile(h["pattern"])
+        except re.error as e:
+            errors.append(f"heading_patterns {h['pattern']!r} is not a valid "
+                          f"regex ({e}).")
+
+    if errors:
+        return errors, warnings
+
+    total = sum(c["max"] for c in crits)
+    if "total_points" in cfg and cfg["total_points"] != total:
+        warnings.append(f"total_points is {cfg['total_points']}, but the criteria "
+                        f"sum to {total}.")
+
+    totals = cfg.get("section_totals") or {}
+    if totals:
+        sums = {}
+        for c in crits:
+            g = resolve_group(c, cfg.get("section_groups"))
+            sums[g] = sums.get(g, 0) + c["max"]
+        for g, s in sums.items():
+            if g not in totals:
+                warnings.append(f"Group {g!r} ({s} points) has no entry in "
+                                f"section_totals.")
+            elif totals[g] != s:
+                warnings.append(f"section_totals gives {g!r} {totals[g]} points, "
+                                f"but its criteria sum to {s}.")
+
+    req = {str(r).lower() for r in cfg.get("required_elements") or []}
+    if req and req == CDC_REQUIRED:
+        warnings.append("required_elements matches the CDC example's list. Keep it "
+                        "only if this solicitation requires those attachments.")
+
+    max_chars = int(cfg.get("max_section_chars", DEFAULT_MAX_SECTION_CHARS))
+    num_ctx = int(cfg.get("num_ctx", DEFAULT_NUM_CTX))
+    if max_chars > max(0, num_ctx - 2500) * 4:
+        warnings.append(f"max_section_chars {max_chars} will not fit in num_ctx "
+                        f"{num_ctx}. Raise num_ctx with it.")
+    return errors, warnings
+
+
+def ask_for_config(chat_fn, model, user_prompt, num_ctx=None):
+    """Call the model until it returns a config with no errors.
+
+    Returns (yaml_text, notes, warnings). Any problem in a reply, an error or a
+    warning such as points that do not add up, earns one more attempt that names
+    it. A config with only warnings is usable, so it is kept and returned if the
+    retry comes back worse."""
+    prompt, usable = user_prompt, None
+    for attempt in range(MAX_ATTEMPTS):
+        reply = chat_fn(model, SYSTEM, prompt, timeout=CALL_TIMEOUT, num_ctx=num_ctx)
+        try:
+            text, notes = split_reply(reply)
+            cfg = yaml.safe_load(text)
+        except (DraftError, yaml.YAMLError) as e:
+            errors, warnings = [str(e)], []
+        else:
+            errors, warnings = check_config(cfg)
+        if not errors:
+            if not warnings:
+                return text, notes, warnings
+            if not usable or len(warnings) < len(usable[2]):
+                usable = (text, notes, warnings)
+        problems = errors + warnings
+        if attempt < MAX_ATTEMPTS - 1:
+            print(f"  The reply has {len(problems)} problem(s); asking again "
+                  f"(attempt {attempt + 2}/{MAX_ATTEMPTS}):", file=sys.stderr)
+            for p in problems:
+                print(f"    {p}", file=sys.stderr)
+            prompt = (user_prompt + "\n\nYour previous reply had these problems:\n- "
+                      + "\n- ".join(problems)
+                      + "\n\nFix each one. Where the solicitation itself requires a "
+                        "value flagged here, keep it and say why in your notes. Return "
+                        "the complete config again in a single ```yaml block.")
+    if usable:
+        return usable
+    raise DraftError(f"No usable config after {MAX_ATTEMPTS} attempts. "
+                     f"Last problems: {'; '.join(problems)}", reply)
+
+
+# ── plumbing ────────────────────────────────────────────────────────
+def provider_cfg(examples):
+    """A config holding only the providers the example configs declare, so a
+    `uva:` model ref resolves the same way it does for a review."""
+    declared = {}
+    for p in examples:
+        declared.update((yaml.safe_load(p.read_text()) or {}).get("providers") or {})
+    return {"providers": declared}
+
+
+def read_solicitation(path, pages=None):
+    if pages:
+        if path.suffix.lower() != ".pdf":
+            sys.exit("--pages works only with a PDF solicitation.")
+        m = re.fullmatch(r"(\d+)-(\d+)", pages)
+        if not m:
+            sys.exit("--pages takes a range such as 30-48.")
+        r = subprocess.run(["pdftotext", "-layout", "-f", m.group(1), "-l",
+                            m.group(2), str(path), "-"], capture_output=True, text=True)
+        if r.returncode != 0 or not r.stdout.strip():
+            sys.exit(f"Extracting pages {pages} of {path.name} failed: "
+                     f"{r.stderr.strip() or 'no text'}")
+        return r.stdout
+    return extract_text(path)
+
+
+def run_dry_run(cfg, proposal):
+    """The text of `proposal_reviewer.py --dry-run` for this config and draft,
+    plus the draft's full text (for heading_lines)."""
+    full_text = extract_text(proposal, cfg.get("stop_marker"))
+    sections = parse_sections(full_text, cfg.get("heading_patterns"))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        dry_run(cfg, sections, full_text)
+    return buf.getvalue(), full_text
+
+
+def local_num_ctx(prompt):
+    """A context window that holds the prompt and a full config in reply,
+    rounded up to a multiple of 8192 tokens."""
+    need = len(prompt) // 4 + 12000
+    return -(-need // 8192) * 8192
+
+
+def write_outputs(out, text, notes, model):
+    out.write_text(text)
+    notes_path = out.with_name(out.stem + ".notes.md")
+    notes_path.write_text(f"# Notes from {model} on {out.name}\n\n{notes or '(none)'}\n")
+    return notes_path
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="Draft a reviewer config from a solicitation, or revise one's "
+                    "section mapping from a dry run.")
+    ap.add_argument("solicitation", nargs="*",
+                    help="The solicitation (.pdf, .docx, .md, .txt) to draft from; "
+                         "give several files if it is split across documents")
+    ap.add_argument("--out", metavar="CONFIG", help="Where to write the new config")
+    ap.add_argument("--revise", metavar="CONFIG",
+                    help="Revise this config's section mapping instead of drafting")
+    ap.add_argument("--proposal", metavar="DRAFT",
+                    help="The proposal draft: dry-run the config against it")
+    ap.add_argument("--pages", metavar="FIRST-LAST",
+                    help="Send only these pages of a PDF solicitation "
+                         "(one file only)")
+    ap.add_argument("--model", default=DEFAULT_MODEL,
+                    help=f"Model to use (default: {DEFAULT_MODEL!r})")
+    ap.add_argument("--force", action="store_true",
+                    help="Overwrite an existing --out config")
+    args = ap.parse_args()
+
+    revising = bool(args.revise)
+    if revising:
+        if args.solicitation or args.out:
+            sys.exit("--revise takes a config and --proposal only.")
+        if not args.proposal:
+            sys.exit("--revise needs --proposal DRAFT to dry-run against.")
+        out = Path(args.revise).expanduser()
+        if not out.exists():
+            sys.exit(f"{out} does not exist.")
+    else:
+        if not args.solicitation or not args.out:
+            sys.exit("Give a SOLICITATION and --out CONFIG (or use --revise).")
+        out = Path(args.out).expanduser()
+        if out.exists() and not args.force:
+            sys.exit(f"{out} already exists. Pass --force to overwrite it, or "
+                     f"--revise {out} --proposal DRAFT to fix its mapping.")
+        if out.suffix not in (".yaml", ".yml"):
+            sys.exit("--out should end in .yaml.")
+        if not out.parent.is_dir():
+            sys.exit(f"{out.parent} is not a directory.")
+    proposal = Path(args.proposal).expanduser() if args.proposal else None
+    if proposal and not proposal.exists():
+        sys.exit(f"{proposal} does not exist.")
+
+    try:
+        draft_prompt, revise_prompt = load_prompts(PROMPT_DOC.read_text())
+    except DraftError as e:
+        sys.exit(str(e))
+    schema = SCHEMA_DOC.read_text()
+
+    pcfg = provider_cfg(EXAMPLES)
+    pname, bare = providers.split_model_ref(args.model,
+                                            providers.known_provider_names(pcfg))
+    providers.load_dotenv()
+    try:
+        chat_fn = providers.make_chat_fn(pcfg, pname)
+        local = providers.provider_spec(pcfg, pname).get("kind", "ollama") == "ollama"
+    except ProviderError as e:
+        sys.exit(str(e))
+
+    if revising:
+        config_text = out.read_text()
+        try:
+            cfg = yaml.safe_load(config_text)
+        except yaml.YAMLError as e:
+            sys.exit(f"{out} is not valid YAML: {e}")
+        errors, _ = check_config(cfg)
+        if errors:
+            sys.exit(f"{out} has problems to fix by hand first:\n- " + "\n- ".join(errors))
+        report, full_text = run_dry_run(cfg, proposal)
+        print(f"Dry run before revising:\n\n{report}", file=sys.stderr)
+        prompt = revise_user_prompt(revise_prompt, report, config_text,
+                                    heading_lines(full_text), schema)
+        what = f"Revising the section mapping of {out.name}"
+    else:
+        sols = [Path(a).expanduser() for a in args.solicitation]
+        for sol in sols:
+            if not sol.exists():
+                sys.exit(f"{sol} does not exist.")
+        if args.pages and len(sols) > 1:
+            sys.exit("--pages works with a single solicitation file. Extract the "
+                     "pages you need into separate files instead.")
+        sol_texts = [(sol.name, read_solicitation(sol, args.pages)) for sol in sols]
+        size = sum(len(t) for _, t in sol_texts)
+        if size > MAX_SOLICITATION_CHARS:
+            sys.exit(f"The solicitation is {size:,} characters, over the "
+                     f"{MAX_SOLICITATION_CHARS:,} limit. Send only the parts that "
+                     f"describe the program, the required outline and the evaluation "
+                     f"criteria (--pages FIRST-LAST for a single PDF).")
+        prompt = draft_user_prompt(draft_prompt, sol_texts, EXAMPLES, schema)
+        what = (f"Drafting {out.name} from {', '.join(s.name for s in sols)} "
+                f"({size:,} characters)")
+
+    print(f"{what} with {args.model}. This usually takes a few minutes ...",
+          file=sys.stderr)
+    try:
+        text, notes, warnings = ask_for_config(
+            chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None)
+    except ProviderError as e:
+        sys.exit(str(e))
+    except DraftError as e:
+        raw = out.with_name(out.stem + ".raw.txt")
+        if len(e.args) > 1:
+            raw.write_text(e.args[1])
+            sys.exit(f"{e.args[0]}\nThe last reply is in {raw}.")
+        sys.exit(str(e))
+
+    if revising:
+        backup = out.with_name(out.name + ".bak")
+        shutil.copyfile(out, backup)
+        print(f"Kept the previous version as {backup.name}", file=sys.stderr)
+    notes_path = write_outputs(out, text, notes, args.model)
+    print(f"Wrote {out} and {notes_path.name}", file=sys.stderr)
+    for w in warnings:
+        print(f"  check: {w}", file=sys.stderr)
+
+    if proposal:
+        report, _ = run_dry_run(yaml.safe_load(text), proposal)
+        print(f"\nDry run against {proposal.name}:\n\n{report}")
+        print("If any criterion shows `NO` or an implausible word count, run:\n"
+              f"  python draft_config.py --revise {shlex.quote(str(out))} "
+              f"--proposal {shlex.quote(str(proposal))}")
+    else:
+        print("\nNext: check the criteria and points against the solicitation "
+              f"(the table is in {notes_path.name}), then dry-run it:\n"
+              f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
+              "--dry-run\n"
+              "If a criterion shows `NO` or an implausible word count, run:\n"
+              f"  python draft_config.py --revise {shlex.quote(str(out))} "
+              "--proposal DRAFT")
+
+
+if __name__ == "__main__":
+    main()

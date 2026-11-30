@@ -7,6 +7,11 @@ __pycache__/
 .env
 .DS_Store
 
+# draft_config.py side files: model notes, the previous version, an unusable reply
+configs/*.notes.md
+configs/*.yaml.bak
+configs/*.raw.txt
+
 # Claude Code: commit CLAUDE.md and .claude/rules/; keep personal layers out of version control
 CLAUDE.local.md
 .claude/settings.local.json

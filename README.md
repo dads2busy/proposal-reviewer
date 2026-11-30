@@ -343,41 +343,55 @@ Open OnDemand's file browser works too.
 
 ## Creating a config for a new proposal
 
-The quickest way is to have an LLM draft the config from the solicitation, then check
-its work and fix the section mapping with `--dry-run`. The prompt to use is in
-[`docs/new-config-prompt.md`](docs/new-config-prompt.md).
+`draft_config.py` has a model write the config from the solicitation. It sends the
+solicitation, the three example configs, the config schema
+(`.claude/rules/writing-configs.md`) and the prompt in
+[`docs/new-config-prompt.md`](docs/new-config-prompt.md) to UVA's Kimi, checks the
+YAML that comes back, and writes it under `configs/`. Like a review, it must run on a
+node the UVA API accepts, such as a login node or a `standard` or `gpu` job (see
+[UVA RC GenAI access](#uva-rc-genai-access)). `--model qwen2.5:32b` uses a local
+Ollama model instead.
 
-For the chat, UVA's RC GenAI web interface
-([open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu), NetBadge login) is
-the safest choice, because it may see the draft if needed. A commercial chatbot
-(ChatGPT, Claude, Gemini) is fine for the solicitation, which is public, but never
-give it the draft.
+1. Draft the config, and dry-run it against the proposal in the same step:
 
-1. Start a new chat. Attach the solicitation, the three example configs
-   (`configs/cdc-ip-26-0102.yaml`, `configs/arpa-h-igor.yaml`,
-   `configs/doe-genesis-16a.yaml`) and `.claude/rules/writing-configs.md`, then paste
-   the prompt. Save the YAML it returns as `configs/<short-name>.yaml`.
-2. Check the rubric by hand. Compare every criterion and `max` against the
-   solicitation's evaluation section, using the table the LLM returns with the
-   config. LLMs sometimes miscopy a point value or add a criterion the solicitation
-   does not have, and the rest of the process will not catch either.
-3. Dry-run the config against the draft:
+       python draft_config.py SOLICITATION.pdf --out configs/<short-name>.yaml \
+           --proposal DRAFT.docx
 
-       python proposal_reviewer.py DRAFT.docx --config configs/<short-name>.yaml --dry-run
+   This takes a few minutes. Leave out `--proposal` to draft without the dry run.
+   If the solicitation is split across documents, such as a program description and
+   a separate appendix of evaluation criteria, list them all. If it is long, send
+   only the pages with the program description, the required outline and the
+   evaluation criteria, for example `--pages 30-48`. When the model's points do not
+   add up, the script asks it once more, naming the problem.
+2. Check the rubric by hand. The model's notes are in
+   `configs/<short-name>.notes.md`, with a table tracing each criterion and point
+   value to the solicitation. Compare them against the solicitation itself. Models
+   sometimes miscopy a point value or add a criterion the solicitation does not
+   have, and no later step catches either. Also read any `check:` lines the script
+   printed, such as point totals that do not add up.
+3. Fix the section mapping. In the dry run, every criterion should show
+   `found: yes` with a plausible word count, and none should be flagged `⚠ TRUNCATED`. If
+   any is wrong, run
 
-   Each criterion should show `found: yes` and a plausible word count, and none
-   should be flagged `⚠ TRUNCATED`.
-4. Fix the mapping. Paste the dry-run output into the same chat with the
-   follow-up prompt in `docs/new-config-prompt.md`, save the corrected YAML, and
-   dry-run again. Repeat until the mapping is clean. The dry-run output contains
-   section numbers and counts, not proposal text, so any chat may see it.
-5. Run the review as described in [Use](#use) or, on HPC,
+       python draft_config.py --revise configs/<short-name>.yaml --proposal DRAFT.docx
+
+   which dry-runs the config, sends the result and the draft's headings to the
+   model, writes the corrected config (keeping the old one as `.yaml.bak`) and
+   dry-runs it again. Repeat until the mapping is clean, or edit the YAML by hand.
+4. Run the review as described in [Use](#use) or, on HPC,
    [Running a review on HPC, step by step](#running-a-review-on-hpc-step-by-step).
-6. Commit the config, not the proposal or its reports.
+5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
+   files (`.gitignore` excludes those).
 
 If the draft is spread over several files, merge them into one first (see
-**Proposals in several files** under [Use](#use)), since the dry-run and the review
+**Proposals in several files** under [Use](#use)), since the dry run and the review
 both read a single file.
+
+Without HPC access, the same prompt works in a chat window; `docs/new-config-prompt.md`
+says which files to attach. UVA's web interface
+([open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu)) may see the draft.
+A commercial chatbot such as ChatGPT, Claude or Gemini may see the solicitation,
+which is public, but never the draft.
 
 ## Writing a config
 

@@ -57,6 +57,10 @@ measured on a 318-token prompt and does not survive at real section sizes.
 ## Architecture — one engine, many configs
 
 - `proposal_reviewer.py` — generic; knows nothing about any specific proposal.
+- `draft_config.py`: drafts a config from a solicitation, or revises one's section
+  mapping from a dry run, by calling the same backends. Its prompt is the one in
+  `docs/new-config-prompt.md` (parsed from between the `---` lines, so keep that
+  layout), and its checker must accept every example config (a test enforces it).
 - `configs/*.yaml` — one per funding opportunity: criteria, point caps, section map,
   keywords, model picks. **Adding a proposal = adding a config, never editing the engine.**
 - Pipeline: extract text → parse numbered sections → (`--dry-run` stops here) → ping

@@ -75,6 +75,10 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 
 ## Procedure to add a proposal
 
+`draft_config.py` automates steps 1-4 and the mapping fixes in 6 (see the README's
+"Creating a config for a new proposal"). Whether drafted by hand or by model, step 2
+still needs a person to check the rubric against the solicitation.
+
 1. Copy the closest existing config in `configs/` as a starting point.
 2. Transcribe the RFA/NOFO scoring table into `criteria` with the exact point caps.
 3. Set each `section` id to match the draft's actual numbered headings.

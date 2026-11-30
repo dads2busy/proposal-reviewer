@@ -1,8 +1,12 @@
 # Prompt: draft a config for a new solicitation
 
-Use this prompt to have an LLM write a first draft of a config. The steps around it
-are in the README under
+`draft_config.py` sends this prompt for you, with the files below attached, so on
+Rivanna you do not need this page. It is for drafting a config in a chat window
+instead. The steps around it are in the README under
 [Creating a config for a new proposal](../README.md#creating-a-config-for-a-new-proposal).
+
+The script reads both prompts from between the `---` lines below, so keep that layout
+when editing them.
 
 Attach or paste these five files along with the prompt:
 
@@ -83,7 +87,7 @@ Rules:
     3,500 words), raise `max_section_chars` and `num_ctx` together as the schema
     describes.
 
-After the YAML, give me:
+Put the whole config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion with its `max`, its `section`, and the page or
   paragraph of the solicitation it came from, so I can check it;
@@ -103,7 +107,8 @@ Here is the `--dry-run` output for the config you wrote. A criterion with `found
 did not match any section; a criterion with very few words probably matched the wrong
 one; `⚠ TRUNCATED` means the section is longer than `max_section_chars`. "Parsed
 numbered sections" lists the section IDs the parser found in the draft. Fix the config
-so every criterion maps to a section that exists, and explain each change.
+so every criterion maps to a section that exists. Return the complete corrected config
+in a single ```yaml code block, then explain each change.
 
 [paste dry-run output here]
 
