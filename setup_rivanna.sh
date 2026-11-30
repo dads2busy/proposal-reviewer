@@ -107,8 +107,9 @@ key_set() { grep -Eq '^UVARC_GenAI_API=.+' "$ENV"; }
 if key_set; then
     ok "Key already set"
 elif [ -t 0 ]; then
-    echo "    Get a key at https://open-webui.rc.virginia.edu (NetBadge login),"
-    echo "    then Settings -> Account -> API Keys. Paste it here (input is hidden),"
+    echo "    Get a key: sign in at https://open-webui.rc.virginia.edu, click your"
+    echo "    profile icon (top right), then Settings -> Account, then Show next to"
+    echo "    API Keys. Paste it here (input is hidden),"
     read -rsp "    or press Enter to skip: " key; echo
     if [ -n "$key" ]; then
         # Python rather than sed, so a key containing / or & is written as is.

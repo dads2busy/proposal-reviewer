@@ -78,13 +78,28 @@ safe to run again, for example to add Ollama later. It:
    its LaTeX output no longer compiles under TeX Live 2025.
 3. Puts `~/.local/bin` ahead of `/usr/bin` in `~/.bashrc`, or you silently get
    pandoc 2.0.6 back.
-4. Creates `.env` (mode 600) and asks for your UVA API key. Get one at
-   [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu): log in with
-   NetBadge, then Settings, Account, API Keys.
+4. Creates `.env` (mode 600) and asks for your UVA API key. Have it ready; see
+   [Getting a UVA API key](#getting-a-uva-api-key) below.
 5. With `--with-ollama` or `--pull-models`, installs Ollama 0.33.2 into `~/.local`.
    `--pull-models` also downloads `gemma3:27b` (17 GB) and `qwen2.5:32b` (24 GB) into
    `~/.ollama`.
 6. Checks that the node can reach the UVA API.
+
+#### Getting a UVA API key
+
+1. Go to [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu) and sign
+   in with your computing ID and Eservices password, then Duo.
+2. Click your profile icon (top right), then **Settings**, then **Account**.
+3. Click **Show** next to **API Keys**. Copy the key shown, or create a new one.
+4. Paste it when `setup_rivanna.sh` asks, or put it in `.env` yourself as
+   `UVARC_GenAI_API=<key>`.
+
+The service is for UVA research and requires an active Research Computing account;
+see the [RC GenAI user guide](https://www.rc.virginia.edu/userinfo/rcgenai-userguide/)
+for eligibility and data rules. The key is tied to your computing ID, so do not share
+it, and never commit it. If it leaks, create a new one on the same page. Signing in
+works from any browser, but the API answers only from HPC nodes (see
+[UVA RC GenAI access](#uva-rc-genai-access)).
 
 Every session that runs a review needs these modules (the script reminds you):
 
