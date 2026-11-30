@@ -9,6 +9,11 @@ this example, `~/git/ARPA-H IGoR`; yours will differ.
 The IGoR package has two things that make it a useful example: the solicitation is
 split across two appendices, and the proposal is split across three files.
 
+The SPIRALE proposal is unpublished, so its files are not in this repo and this
+walkthrough is for reading alongside your own run. To run every step yourself, use
+the [practice kit](../examples/igor-practice/README.md): a fictional IGoR proposal
+with exercises and an answer key.
+
 ## 1. Get a UVA API key
 
 Sign in at [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu), click

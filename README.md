@@ -20,7 +20,9 @@ need:
 - access to UVA's RC GenAI service (see step 1).
 
 For the same steps with a real proposal and the output of each command, see the
-[IGoR walkthrough](docs/walkthrough-igor.md).
+[IGoR walkthrough](docs/walkthrough-igor.md). To practice before using a real draft,
+the [practice kit](examples/igor-practice/README.md) has a fictional IGoR proposal
+that you can review yourself, with exercises and an answer key.
 
 ### 1. Get a UVA API key
 
@@ -413,6 +415,14 @@ A run on 2026-11-19 logged nine such retries and recovered from all of them. A c
 that fails all three attempts stops the run with
 `dropped the reply 3 times in a row`. A timeout against Ollama is not retried,
 because that call has already waited its full timeout.
+
+The service also goes down now and then: on 2026-11-30 it refused every connection
+for about five minutes, which ended a review partway through. A refused connection
+is now retried for up to five minutes, with waits of 15, 30 and then 60 seconds, each
+logged as `refused the connection; the service may be restarting`. If it is still
+refusing after that, the run stops with `still refused connections`; submit it again
+later. The check at the start of a run does not wait, so a node that cannot reach the
+service is told at once.
 
 ### Model backends
 
