@@ -1,360 +1,119 @@
 # proposal-reviewer
 
-Config-driven compliance review for grant proposals. Two models score a proposal
-against a rubric defined in a YAML config, a deterministic keyword pass checks for
-required phrases, and the results are merged into a combined report (`.md`, `.html`,
-`.pdf`). The models run on a local [Ollama](https://ollama.com), on UVA's
-self-hosted RC GenAI service, or one on each.
+Scores a grant proposal against the funding opportunity's rubric and writes a report
+of strengths, gaps and recommended fixes. Two models score every criterion, a keyword
+scan checks for required phrases, and the results are merged into one report
+(`.md`, `.html`, `.pdf`).
 
-No draft ever reaches a commercial provider. The point is to review a proposal
-repeatedly, at no cost, while the draft is still changing. See
-[Model backends](#model-backends) for where the models can run.
+The models run on UVA's RC GenAI service, on a local [Ollama](https://ollama.com), or
+one on each, so a draft never reaches a commercial provider. Reviewing a draft costs
+nothing, so you can review it again after every revision.
 
-## Why config-driven
+## Quick start (UVA HPC)
 
-The engine (`proposal_reviewer.py`) knows nothing about any particular proposal.
-Everything specific to a funding opportunity (criteria, point caps, section map,
-keywords, model choices) lives in a YAML file under `configs/`. Reviewing a new
-proposal means adding a config, not editing the engine.
+This is the simplest path: UVA's Kimi model only, no GPU. It assumes a UVA Research
+Computing account and an allocation (run `allocations` on Rivanna to see yours).
 
-## How a review runs
-
-```mermaid
-flowchart TD
-    A["Extract text<br/>(.docx / .pdf / .md / .tex / .txt)"] --> B["Parse numbered sections<br/>(trim at stop_marker)"]
-    B --> C{"--dry-run?"}
-    C -- yes --> C1["Report section mapping,<br/>truncation, keyword coverage"] --> X1(["Stop: no model calls"])
-    C -- no --> D{"Ping both models<br/>(skip with --no-check)"}
-    D -- a slot fails --> X2(["Stop: nothing reviewed"])
-    D -- both OK --> E["Model A scores every criterion"]
-    E --> F["Model B scores every criterion"]
-    F --> G["Keyword scan<br/>(deterministic regex)"]
-    G --> H["Synthesize top recommendations<br/>(falls back to a fixed ranking)"]
-    H --> I["Build combined report"]
-    I --> J["Write .md, render .html and .pdf"]
-```
-
-Each criterion sees only its own section (`section: "1.2"`) or the whole document
-(`section: "*"`), capped at `max_section_chars`. A model's report is written once it
-has scored every criterion, so model A's report exists before model B starts; the
-combined report comes last. The synthesis is written by model A unless the config
-names a `synthesis_model`. If that call fails, the report falls back to a fixed
-ranking of the gaps.
-
-## Setup
-
-There are two supported environments. The engine is the same in both; only the
-model backend and the PDF toolchain differ.
-
-### A. Your own machine (macOS, local Ollama)
-
-    brew install ollama pandoc poppler  # poppler provides pdftotext
-    pip install pyyaml
-    ollama pull gemma3:27b              # two DIFFERENT families; both ~27-32B models
-    ollama pull qwen2.5:32b             # run comfortably on a 64 GB machine
-    # PDF rendering needs a Unicode-capable engine, one of:
-    pip install weasyprint              # or a TeX with xelatex (brew install --cask mactex-no-gui)
-
-Requires Ollama 0.19 or later (MLX backend on Apple Silicon). The UVA backend does
-not work from a laptop, even on the VPN; see [Model backends](#model-backends).
-
-### B. UVA HPC (Rivanna / Afton)
-
-No root is needed; everything installs into your home directory. On a login node,
-do this once:
-
-    git clone https://github.com/dads2busy/proposal-reviewer.git ~/git/proposal-reviewer
-    cd ~/git/proposal-reviewer
-    bash setup_rivanna.sh                # UVA RC GenAI only
-    bash setup_rivanna.sh --pull-models  # also local Ollama and its two models (~43 GB)
-
-`setup_rivanna.sh` checks each step first and skips what is already done, so it is
-safe to run again, for example to add Ollama later. It:
-
-1. Installs PyYAML for the `miniforge` module's Python. Rivanna's system `python3`
-   is 3.6, which is too old for the engine.
-2. Installs pandoc 3.1.11 into `~/.local/bin`. The system pandoc (2.0.6) is too old
-   for two reasons: it writes setext headings the section parser cannot see, and
-   its LaTeX output no longer compiles under TeX Live 2025.
-3. Puts `~/.local/bin` ahead of `/usr/bin` in `~/.bashrc`, or you silently get
-   pandoc 2.0.6 back.
-4. Creates `.env` (mode 600) and asks for your UVA API key. Have it ready; see
-   [Getting a UVA API key](#getting-a-uva-api-key) below.
-5. With `--with-ollama` or `--pull-models`, installs Ollama 0.33.2 into `~/.local`.
-   `--pull-models` also downloads `gemma3:27b` (17 GB) and `qwen2.5:32b` (24 GB) into
-   `~/.ollama`.
-6. Checks that the node can reach the UVA API.
-
-#### Getting a UVA API key
+### 1. Get a UVA API key
 
 1. Go to [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu) and sign
    in with your computing ID and Eservices password, then Duo.
 2. Click your profile icon (top right), then **Settings**, then **Account**.
 3. Click **Show** next to **API Keys**. Copy the key shown, or create a new one.
-4. Paste it when `setup_rivanna.sh` asks, or put it in `.env` yourself as
-   `UVARC_GenAI_API=<key>`.
 
 The service is for UVA research and requires an active Research Computing account;
 see the [RC GenAI user guide](https://www.rc.virginia.edu/userinfo/rcgenai-userguide/)
 for eligibility and data rules. The key is tied to your computing ID, so do not share
-it, and never commit it. If it leaks, create a new one on the same page. Signing in
-works from any browser, but the API answers only from HPC nodes (see
-[UVA RC GenAI access](#uva-rc-genai-access)).
+it or commit it. If it leaks, create a new one on the same page.
 
-Every session that runs a review needs these modules (the script reminds you):
+### 2. Install (once)
 
-    module load miniforge texlive/2025
+Log in to Rivanna (`ssh <computing-id>@login.hpc.virginia.edu`) and run:
 
-To check the UVA API from another node later:
+    git clone https://github.com/dads2busy/proposal-reviewer.git ~/git/proposal-reviewer
+    cd ~/git/proposal-reviewer
+    bash setup_rivanna.sh
 
-    python proposal_reviewer.py --config configs/uva-kimi-example.yaml --check-provider
+Paste your key when asked. The script installs everything into your home directory
+and finishes by checking that it can reach the UVA API.
 
-Run this on the node that will do the review, and again whenever you move to a
-different one. Whether the API answers depends on the node, not the key (see
-[Model backends](#model-backends)).
+### 3. Make a config for your funding opportunity
 
-#### Local Ollama on HPC (optional)
+Copy your proposal to Rivanna (with `scp`, or Open OnDemand's file browser at
+[ood.hpc.virginia.edu](https://ood.hpc.virginia.edu)).
 
-Ollama runs on a GPU compute node without root. `setup_rivanna.sh --pull-models`
-installs the Linux release into `~/.local`, so that you have `~/.local/bin/ollama`
-and its CUDA libraries in `~/.local/lib/ollama/` (the binary finds them relative to
-itself), and pulls both models into `~/.ollama`. Rivanna also has an
-`ollama/0.23.4` module, but this repo is tested with the newer 0.33.2.
+A config holds the opportunity's criteria, point values and required phrases. If
+`configs/` already has one for your opportunity, skip the rest of this step.
+Otherwise, copy the solicitation to Rivanna too and have the model draft one:
 
-**Nothing starts the server for you.** The engine does not launch Ollama. Start
-`ollama serve` in every job, on the compute node, before the review; it stops when
-the allocation ends. If you forget, a full run stops at once with
-`Ollama is not running` and the command to start it, before reviewing anything.
+    module load miniforge
+    python draft_config.py SOLICITATION.pdf --out configs/<short-name>.yaml \
+        --proposal PROPOSAL.docx
 
-Which GPU partition to use depends on the backends:
+Then compare the criteria and points in `configs/<short-name>.notes.md` against the
+solicitation. [Creating a config](#creating-a-config-for-a-new-proposal) has the
+details, including how to fix the section mapping.
 
-- **Ollama only:** any GPU partition. `bii-gpu` with `--gres=gpu:v100:1` is tested.
-- **Hybrid (UVA + Ollama):** the general `gpu` partition with `--gres=gpu:1`. The
-  UVA API has refused `bii-gpu` in every check so far. On 2026-11-19 Slurm placed a
-  `gpu` job on an RTX A6000 (48 GB), where `qwen2.5:32b` fits with room to spare.
-  `--gres=gpu:1` takes whatever card is free, so a smaller card may push part of the
-  model onto the CPU.
+### 4. Run a review
 
-Two things on a V100 look alarming but are harmless:
+A review takes one to two hours, so run it on a compute node inside `tmux`, which
+keeps it running if your connection drops. Start `tmux` first, then the job:
 
-- The serve log says `skipping CUDA device: compute capability not in compiled
-  architectures`. Only the `cuda_v13` build rejects the V100; Ollama falls back to
-  `cuda_v12` and offloads every layer.
-- The two models do not fit in 32 GB of VRAM together. The engine runs one model
-  over every criterion before switching, so a run pays for one model swap, not one
-  per criterion.
-
-#### PDF output on HPC
-
-    module load texlive/2025           # provides xelatex
-
-Load it in the shell that runs the review, since rendering happens at the end of
-the run. Without it you still get `.md` and `.html`, and the run prints
-`no PDF engine found`.
-
-**Do not use weasyprint on Rivanna/Afton.** `pip install weasyprint` succeeds, but
-every render then fails because RHEL 8's libpango lacks a symbol it needs
-(`undefined symbol: pango_context_set_round_glyph_positions`). Use TeX Live.
-
-## Model backends
-
-A model name may carry a provider prefix. A bare name means local Ollama, so older
-configs need no changes:
-
-    models: ["gemma3:27b", "qwen2.5:32b"]            # both local Ollama
-    models: ["uva:Kimi K2.5", "ollama:qwen2.5:32b"]  # hybrid
-    models: ["uva:Kimi K2.5", "uva:Kimi K2.5"]       # UVA only
-
-"Local" means the machine running the review: your laptop, or an HPC GPU node with
-`ollama serve` running. Ollama is called on its native `/api/chat` endpoint, so the
-config's `num_ctx` takes effect, and its thread count is capped to the cores the job
-holds.
-
-Other providers are declared in the config and take their key from the environment,
-never from the file:
-
-    providers:
-      uva:
-        kind: openai
-        base_url: https://open-webui.rc.virginia.edu/api/
-        api_key_env: UVARC_GenAI_API
-
-Copy `.env.example` to `.env` and fill in the key. `.env` is gitignored, and the
-engine tightens it to mode 600 when it reads it. A literal `api_key:` in a config
-is rejected.
-
-An Ollama on another machine can be declared the same way, with `kind: ollama` and
-a `base_url` such as `http://<gpu-node>:11434/api/`. That server must be started
-with `OLLAMA_HOST=0.0.0.0:11434` to accept outside connections, which also opens it
-to anyone on the cluster network while it runs. We have not yet run a review this
-way.
-
-### UVA RC GenAI access
-
-**Being on an HPC node is necessary but not sufficient.** A VPN-connected laptop
-gets HTTP 401 even with a valid key, because Apache rejects the request before the
-key is checked. Browser access via NetBadge works from anywhere, so it says nothing
-about API access. Some HPC nodes are refused the same way. The sign is a 401 that is
-identical with a valid key and with none, and carries no `WWW-Authenticate` header.
-A rejected key would instead come back as JSON from Open WebUI. So when this
-happens, do not start editing `.env`.
-
-What we have observed so far:
-
-| Where | UVA API | Last checked |
-|---|---|---|
-| Login node | allowed | 2026-11-19 |
-| `standard` partition | allowed | 2026-09-02 |
-| `gpu` partition | allowed | 2026-11-19 |
-| `bii-gpu` partition | **401** | 2026-11-19 |
-| VPN-connected laptop | **401** | 2026-08-25 |
-
-This is not a published policy and may change, so check the node you are on:
-
-    python proposal_reviewer.py --config CONFIG --check-provider
-
-Even from an allowed node, the service sometimes drops a reply partway through or
-stalls until the read times out. The engine retries these, as it does a 5xx or a
-429, up to three attempts with a short backoff, and prints a line to stderr for each
-retry:
-
-    uva: IncompleteRead from open-webui.rc.virginia.edu; retrying in 1s (attempt 2/3)
-
-A run on 2026-11-19 logged nine such retries and recovered from all of them. A call
-that fails all three attempts stops the run with
-`dropped the reply 3 times in a row`. A timeout against Ollama is not retried,
-because that call has already waited its full timeout.
-
-UVA hosts a single model, so a UVA-only config runs the same model twice. The engine
-detects this and changes the wording of the combined report: two samples show
-whether a score is stable, not whether two independent reviewers agree. It also
-raises the second sample's temperature to 0.6 so the second call samples more
-widely. For two independent opinions, use a hybrid run.
-
-See `configs/uva-kimi-example.yaml` for a complete example.
-
-## Use
-
-    # Validate a config against a proposal without calling any model:
-    python proposal_reviewer.py PROPOSAL --config configs/cdc-ip-26-0102.yaml --dry-run
-
-    # Full review, with the models named in the config:
-    python proposal_reviewer.py PROPOSAL --config configs/cdc-ip-26-0102.yaml
-
-    # Override the config's models for one run:
-    python proposal_reviewer.py PROPOSAL --config CONFIG --models "uva:Kimi K2.5" qwen2.5:32b
-
-    # Confirm this node can reach and authenticate against each backend:
-    python proposal_reviewer.py --config CONFIG --check-provider
-
-    # Skip the backend check that a full run makes first:
-    python proposal_reviewer.py PROPOSAL --config CONFIG --no-check
-
-    # Write reports somewhere other than beside the proposal:
-    python proposal_reviewer.py PROPOSAL --config CONFIG --outdir ~/reviews/spirale
-
-`PROPOSAL` can be `.docx`, `.pdf`, `.md`, `.tex`, or `.txt`. `--outdir` is useful
-when the proposal sits on a read-only share or you want run history kept apart from
-the draft. The directory is created if missing, and an unusable one is rejected
-before any model is called.
-
-A full run starts by pinging both models (the `--check-provider` check) and stops if
-either fails. Model A reviews every criterion before model B makes any call, so
-without this check a dead second backend would show up only after model A's whole
-pass. A local model gets up to ten minutes to answer the ping, since that call is
-what loads it into memory; a remote one gets one minute. `--dry-run` makes no model
-calls and skips the check.
-
-**Proposals in several files.** The engine reviews one file. When a submission
-spreads the scored material across several (a narrative, a schedule spreadsheet, a
-task document), merge them into one Markdown file with `#` headings first, and
-review that. The IGoR proposal does this with a `build_review_input.py` kept beside
-the proposal, not in this repo.
-
-## Running a review on HPC, step by step
-
-A full review is about 35 model calls. A hybrid run of the IGoR proposal on
-2026-11-19 took 58 minutes: 46 for Kimi to score 16 criteria, 6 for `qwen2.5:32b`
-on an A6000, and 6 for the synthesis on Kimi. That is too long for a login node and
-too long to trust to one SSH connection, so run it under tmux.
-
-**Order matters: start tmux on the login node, then `ijob` inside it.** The other way
-round, a dropped connection kills the job.
-
-    # 1. On the login node, note its name, then start a named tmux session
-    hostname                            # e.g. udc-ba38-32c0; you need it to reattach
+    hostname                     # note this login node's name, to come back to it
     tmux new -s review
+    ijob -A <your_allocation> -p standard -c 1 -t 3:00:00
 
-    # 2. Inside tmux, claim a compute node. Find your allocation with `allocations`.
-    #    UVA only: no GPU, one core
-    ijob -A <your_allocation> -p standard -c 1 -t 2:00:00
-    #    Local Ollama only: any GPU partition
-    ijob -A <your_allocation> -p bii-gpu --gres=gpu:v100:1 -c 4 -t 3:00:00
-    #    Hybrid (UVA + local Ollama): the general gpu partition
-    ijob -A <your_allocation> -p gpu --gres=gpu:1 -c 4 -t 3:00:00
+On the compute node:
 
-    # A UVA-only run just waits on HTTP, so one core is enough. With local Ollama,
-    # 2-4 cores is plenty for a GPU-resident model; more buys nothing.
-
-    # 3. On the compute node, set up the shell
     module load miniforge texlive/2025
     cd ~/git/proposal-reviewer
-    ollama serve > /tmp/ollama-$USER.log 2>&1 &   # local Ollama only
+    python proposal_reviewer.py PROPOSAL.docx --config configs/<short-name>.yaml \
+        --models "uva:Kimi K2.5" "uva:Kimi K2.5" 2>&1 | tee ~/review.log
 
-    # 4. Validate the config against the proposal: no model calls, a few seconds
-    python proposal_reviewer.py /path/to/PROPOSAL.docx \
-        --config configs/arpa-h-igor.yaml --dry-run
+You can detach with `Ctrl-b d` and log out; the review keeps going. Come back with
+`tmux attach -t review` (see [Detaching and coming back](#detaching-and-coming-back)
+if that finds nothing). It is finished when the log ends with
+`Wrote per-model reports, keywords, and compliance_report_combined_...`.
 
-    # 5. Confirm THIS node can reach the backends; step 4 does not test that.
-    #    Step 6 checks too, but checking here tells you before the long run.
-    python proposal_reviewer.py --config configs/arpa-h-igor.yaml \
-        --check-provider --models "uva:Kimi K2.5" qwen2.5:32b
+### 5. Read the report
 
-    # 6. Run it, saving the progress messages to a log in your home directory.
-    #    Hybrid:
-    python proposal_reviewer.py /path/to/PROPOSAL.docx \
-        --config configs/arpa-h-igor.yaml \
-        --models "uva:Kimi K2.5" qwen2.5:32b 2>&1 | tee ~/review-$(date +%Y%m%d).log
-    #    UVA only:     --models "uva:Kimi K2.5" "uva:Kimi K2.5"
-    #    Ollama only:  --models gemma3:27b qwen2.5:32b
+The reports are written next to the proposal. Open
+`compliance_report_combined_<timestamp>.pdf` in Open OnDemand's file browser, or
+copy it to your computer:
 
-    # 7. Optional: type `exit` now. The shell runs it when the review finishes,
-    #    which ends the ijob and releases the node instead of holding it until
-    #    the time limit. The engine never reads the keyboard, so the typed
-    #    command waits for the shell.
-    exit
+    scp "<computing-id>@login.hpc.virginia.edu:~/path/to/compliance_report_combined_<timestamp>.pdf" .
 
-Step 4 is not optional in practice. `--dry-run` shows which section each criterion
-matched and whether any was truncated, which is where config mistakes show up. After
-step 6 you have paid for the whole run to find out.
+This quick start runs Kimi twice, which shows whether its scores are stable but not
+whether a second, independent model agrees. For that, run a hybrid review: Kimi plus
+a local model on a GPU node. It needs a one-time install of Ollama and the model;
+see [Choosing the models](#choosing-the-models).
 
-### Detaching and coming back
+## What the report contains
 
-Detach with `Ctrl-b d` and log out; the run continues. Reattach with:
+Each run writes these files, stamped with the same `YYYYMMDD-HHMMSS` so repeated runs
+do not overwrite each other:
 
-    tmux attach -t review
+- `compliance_report_combined_<ts>.md`, `.html` and `.pdf`: the report to read.
+- `compliance_report_<model>_<ts>.md`: each model's full review, one per model.
+- `compliance_report_keywords_<ts>.md`: which required phrases were found.
 
-The session lives on the login node where you started it, and
-`login.hpc.virginia.edu` may put you on a different one when you reconnect. If
-`tmux attach` finds no session, go to the node you noted in step 1. From your
-laptop, `-J` is the reliable way, because a hop from one login node to another may
-be refused without a forwarded key:
+The combined report has:
 
-    ssh -J login.hpc.virginia.edu udc-ba38-32c0   # the hostname from step 1
-    tmux attach -t review
+1. Overall scores: each model's subtotal per rubric section, and its total.
+2. Top recommendations: the most valuable fixes, ranked by one model after both
+   have finished.
+3. Per-criterion scores side by side. A ★ marks criteria where the models are 2 or
+   more points apart; those scores deserve the least trust.
+4. Priority gaps: criteria where both models took off points, ranked by points lost,
+   with each model's reasons.
+5. Strengths: criteria where both models gave at least 80% of the points.
+6. Required phrases the keyword scan did not find.
 
-To check without attaching, `tail ~/review-*.log` shows the progress messages, and
-`squeue -u $USER` shows whether the job is still alive. The run is finished when the
-log ends with `Wrote per-model reports, keywords, and compliance_report_combined_...`.
-
-### Getting the reports
-
-Reports are written beside the proposal (or in `--outdir`). To read the PDF on your
-laptop:
-
-    scp "login.hpc.virginia.edu:~/path/to/compliance_report_combined_<ts>.pdf" .
-
-Open OnDemand's file browser works too.
+For each criterion, a model sees only the criterion, what reviewers look for (from
+the config), and the matching section of the proposal. It awards 0 to the maximum
+points and lists strengths and gaps. A criterion whose section cannot be found gets
+0 without a model call. The keyword scan is reported separately and does not change
+any score.
 
 ## Creating a config for a new proposal
 
@@ -385,22 +144,21 @@ Ollama model instead.
    have, and no later step catches either. Also read any `check:` lines the script
    printed, such as point totals that do not add up.
 3. Fix the section mapping. In the dry run, every criterion should show
-   `found: yes` with a plausible word count, and none should be flagged `⚠ TRUNCATED`. If
-   any is wrong, run
+   `found: yes` with a plausible word count, and none should be flagged
+   `⚠ TRUNCATED`. If any is wrong, run
 
        python draft_config.py --revise configs/<short-name>.yaml --proposal DRAFT.docx
 
    which dry-runs the config, sends the result and the draft's headings to the
    model, writes the corrected config (keeping the old one as `.yaml.bak`) and
    dry-runs it again. Repeat until the mapping is clean, or edit the YAML by hand.
-4. Run the review as described in [Use](#use) or, on HPC,
-   [Running a review on HPC, step by step](#running-a-review-on-hpc-step-by-step).
+4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
    files (`.gitignore` excludes those).
 
 If the draft is spread over several files, merge them into one first (see
-**Proposals in several files** under [Use](#use)), since the dry run and the review
-both read a single file.
+[Proposals in several files](#proposals-in-several-files)), since the dry run and the
+review both read a single file.
 
 Without HPC access, the same prompt works in a chat window; `docs/new-config-prompt.md`
 says which files to attach. UVA's web interface
@@ -408,7 +166,279 @@ says which files to attach. UVA's web interface
 A commercial chatbot such as ChatGPT, Claude or Gemini may see the solicitation,
 which is public, but never the draft.
 
-## Writing a config
+## Running a review on HPC, step by step
+
+### Choosing the models
+
+| Run | `--models` | `ijob` partition | Time (IGoR, 16 criteria) |
+|---|---|---|---|
+| UVA only | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `-p standard -c 1` | estimated 1.5 to 2 hours |
+| Hybrid | `"uva:Kimi K2.5" qwen2.5:32b` | `-p gpu --gres=gpu:1 -c 4` | 58 minutes (2026-11-19) |
+| Ollama only | `gemma3:27b qwen2.5:32b` | any GPU partition, e.g. `-p bii-gpu --gres=gpu:v100:1 -c 4` | |
+
+- **UVA only** needs no GPU and no Ollama. Both slots are the same model, so the
+  combined report says so: two samples show whether a score is stable, not whether
+  two reviewers agree. The second sample runs at a higher temperature (0.6) so that
+  it samples more widely.
+- **Hybrid** gives two independent opinions from different model families. It needs
+  Ollama and `qwen2.5:32b` installed once, from a login node:
+
+      cd ~/git/proposal-reviewer
+      bash setup_rivanna.sh --pull-models     # about 43 GB into your home directory
+
+  Each run then needs `ollama serve` started on the compute node (step 3 below), and
+  the general `gpu` partition, because the UVA API refuses `bii-gpu`. Of the 58
+  minutes on 2026-11-19, Kimi took 46 to score 16 criteria, `qwen2.5:32b` took 6 on
+  an RTX A6000, and the synthesis took 6.
+- **Ollama only** needs no UVA key. It needs the same one-time
+  `bash setup_rivanna.sh --pull-models` as a hybrid run, and `ollama serve` in each
+  job.
+
+A UVA-only run just waits on HTTP, so one core is enough. With local Ollama, 2 to 4
+cores is plenty for a GPU-resident model; more buys nothing.
+
+### The full sequence
+
+**Order matters: start tmux on the login node, then `ijob` inside it.** The other way
+round, a dropped connection kills the job.
+
+    # 1. On the login node, note its name, then start a named tmux session
+    hostname                            # e.g. udc-ba38-32c0; you need it to reattach
+    tmux new -s review
+
+    # 2. Inside tmux, claim a compute node (partition from the table above)
+    ijob -A <your_allocation> -p gpu --gres=gpu:1 -c 4 -t 3:00:00
+
+    # 3. On the compute node, set up the shell
+    module load miniforge texlive/2025
+    cd ~/git/proposal-reviewer
+    ollama serve > /tmp/ollama-$USER.log 2>&1 &   # hybrid and Ollama-only runs
+
+    # 4. Validate the config against the proposal: no model calls, a few seconds
+    python proposal_reviewer.py /path/to/PROPOSAL.docx \
+        --config configs/arpa-h-igor.yaml --dry-run
+
+    # 5. Confirm THIS node can reach the backends; step 4 does not test that.
+    #    Step 6 checks too, but checking here tells you before the long run.
+    python proposal_reviewer.py --config configs/arpa-h-igor.yaml \
+        --check-provider --models "uva:Kimi K2.5" qwen2.5:32b
+
+    # 6. Run it, saving the progress messages to a log in your home directory
+    python proposal_reviewer.py /path/to/PROPOSAL.docx \
+        --config configs/arpa-h-igor.yaml \
+        --models "uva:Kimi K2.5" qwen2.5:32b 2>&1 | tee ~/review-$(date +%Y%m%d).log
+
+    # 7. Optional: type `exit` now. The shell runs it when the review finishes,
+    #    which ends the ijob and releases the node instead of holding it until
+    #    the time limit. The engine never reads the keyboard, so the typed
+    #    command waits for the shell.
+    exit
+
+Step 4 is not optional in practice. `--dry-run` shows which section each criterion
+matched and whether any was truncated, which is where config mistakes show up. After
+step 6 you have paid for the whole run to find out.
+
+### Detaching and coming back
+
+Detach with `Ctrl-b d` and log out; the run continues. Reattach with:
+
+    tmux attach -t review
+
+The session lives on the login node where you started it, and
+`login.hpc.virginia.edu` may put you on a different one when you reconnect. If
+`tmux attach` finds no session, go to the node you noted in step 1. From your
+laptop, `-J` is the reliable way, because a hop from one login node to another may
+be refused without a forwarded key:
+
+    ssh -J login.hpc.virginia.edu udc-ba38-32c0   # the hostname from step 1
+    tmux attach -t review
+
+To check without attaching, `tail ~/review-*.log` shows the progress messages, and
+`squeue -u $USER` shows whether the job is still alive.
+
+### Command options
+
+    # Validate a config against a proposal without calling any model:
+    python proposal_reviewer.py PROPOSAL --config CONFIG --dry-run
+
+    # Full review, with the models named in the config:
+    python proposal_reviewer.py PROPOSAL --config CONFIG
+
+    # Override the config's models for one run:
+    python proposal_reviewer.py PROPOSAL --config CONFIG --models "uva:Kimi K2.5" qwen2.5:32b
+
+    # Confirm this node can reach and authenticate against each backend:
+    python proposal_reviewer.py --config CONFIG --check-provider
+
+    # Skip the backend check that a full run makes first:
+    python proposal_reviewer.py PROPOSAL --config CONFIG --no-check
+
+    # Write reports somewhere other than beside the proposal:
+    python proposal_reviewer.py PROPOSAL --config CONFIG --outdir ~/reviews/spirale
+
+`PROPOSAL` can be `.docx`, `.pdf`, `.md`, `.tex`, or `.txt`. `--outdir` is useful
+when the proposal sits on a read-only share or you want run history kept apart from
+the draft. The directory is created if missing, and an unusable one is rejected
+before any model is called.
+
+A full run starts by pinging both models (the `--check-provider` check) and stops if
+either fails. Model A reviews every criterion before model B makes any call, so
+without this check a dead second backend would show up only after model A's whole
+pass. A local model gets up to ten minutes to answer the ping, since that call is
+what loads it into memory; a remote one gets one minute. `--dry-run` makes no model
+calls and skips the check.
+
+### Proposals in several files
+
+The engine reviews one file. When a submission spreads the scored material across
+several (a narrative, a schedule spreadsheet, a task document), merge them into one
+Markdown file with `#` headings first, and review that. The IGoR proposal does this
+with a `build_review_input.py` kept beside the proposal, not in this repo.
+
+## Reference
+
+### What setup_rivanna.sh does
+
+    bash setup_rivanna.sh                # UVA RC GenAI only
+    bash setup_rivanna.sh --with-ollama  # also install Ollama
+    bash setup_rivanna.sh --pull-models  # also install Ollama and pull its two models (~43 GB)
+
+Each step checks first and skips what is already done, so it is safe to run again,
+for example to add Ollama later. It:
+
+1. Installs PyYAML for the `miniforge` module's Python. Rivanna's system `python3`
+   is 3.6, which is too old for the engine. This is why every session needs
+   `module load miniforge`.
+2. Installs pandoc 3.1.11 into `~/.local/bin`. The system pandoc (2.0.6) is too old
+   for two reasons: it writes setext headings the section parser cannot see, and
+   its LaTeX output no longer compiles under TeX Live 2025.
+3. Puts `~/.local/bin` ahead of `/usr/bin` in `~/.bashrc`, or you silently get
+   pandoc 2.0.6 back.
+4. Creates `.env` (mode 600) and asks for your UVA API key (see
+   [Get a UVA API key](#1-get-a-uva-api-key)). To add the key later, put
+   `UVARC_GenAI_API=<key>` in `.env`.
+5. With `--with-ollama` or `--pull-models`, installs Ollama 0.33.2 into `~/.local`.
+   `--pull-models` also downloads `gemma3:27b` (17 GB) and `qwen2.5:32b` (24 GB) into
+   `~/.ollama`.
+6. Checks that the node can reach the UVA API.
+
+### UVA RC GenAI access
+
+**Being on an HPC node is necessary but not sufficient.** A VPN-connected laptop
+gets HTTP 401 even with a valid key, because Apache rejects the request before the
+key is checked. Browser access via NetBadge works from anywhere, so it says nothing
+about API access. Some HPC nodes are refused the same way. The sign is a 401 that is
+identical with a valid key and with none, and carries no `WWW-Authenticate` header.
+A rejected key would instead come back as JSON from Open WebUI. So when this
+happens, do not start editing `.env`.
+
+What we have observed so far:
+
+| Where | UVA API | Last checked |
+|---|---|---|
+| Login node | allowed | 2026-11-19 |
+| `standard` partition | allowed | 2026-09-02 |
+| `gpu` partition | allowed | 2026-11-19 |
+| `bii-gpu` partition | **401** | 2026-11-19 |
+| VPN-connected laptop | **401** | 2026-08-25 |
+
+This is not a published policy and may change, so check the node you are on, and
+again whenever you move to a different one:
+
+    python proposal_reviewer.py --config CONFIG --check-provider
+
+Even from an allowed node, the service sometimes drops a reply partway through or
+stalls until the read times out. The engine retries these, as it does a 5xx or a
+429, up to three attempts with a short backoff, and prints a line to stderr for each
+retry:
+
+    uva: IncompleteRead from open-webui.rc.virginia.edu; retrying in 1s (attempt 2/3)
+
+A run on 2026-11-19 logged nine such retries and recovered from all of them. A call
+that fails all three attempts stops the run with
+`dropped the reply 3 times in a row`. A timeout against Ollama is not retried,
+because that call has already waited its full timeout.
+
+### Model backends
+
+A model name may carry a provider prefix. A bare name means local Ollama, so older
+configs need no changes:
+
+    models: ["gemma3:27b", "qwen2.5:32b"]            # both local Ollama
+    models: ["uva:Kimi K2.5", "ollama:qwen2.5:32b"]  # hybrid
+    models: ["uva:Kimi K2.5", "uva:Kimi K2.5"]       # UVA only
+
+"Local" means the machine running the review: your laptop, or an HPC GPU node with
+`ollama serve` running. Ollama is called on its native `/api/chat` endpoint, so the
+config's `num_ctx` takes effect, and its thread count is capped to the cores the job
+holds.
+
+Other providers are declared in the config and take their key from the environment,
+never from the file:
+
+    providers:
+      uva:
+        kind: openai
+        base_url: https://open-webui.rc.virginia.edu/api/
+        api_key_env: UVARC_GenAI_API
+
+`.env` is gitignored, and the engine tightens it to mode 600 when it reads it. A
+literal `api_key:` in a config is rejected. See `configs/uva-kimi-example.yaml` for a
+complete UVA example.
+
+An Ollama on another machine can be declared the same way, with `kind: ollama` and
+a `base_url` such as `http://<gpu-node>:11434/api/`. That server must be started
+with `OLLAMA_HOST=0.0.0.0:11434` to accept outside connections, which also opens it
+to anyone on the cluster network while it runs. We have not yet run a review this
+way.
+
+### Local Ollama on HPC
+
+Ollama runs on a GPU compute node without root. `setup_rivanna.sh --pull-models`
+installs the Linux release into `~/.local`, so that you have `~/.local/bin/ollama`
+and its CUDA libraries in `~/.local/lib/ollama/` (the binary finds them relative to
+itself), and pulls both models into `~/.ollama`. Rivanna also has an
+`ollama/0.23.4` module, but this repo is tested with the newer 0.33.2.
+
+**Nothing starts the server for you.** The engine does not launch Ollama. Start
+`ollama serve` in every job, on the compute node, before the review; it stops when
+the allocation ends. If you forget, a full run stops at once with
+`Ollama is not running` and the command to start it, before reviewing anything.
+
+On 2026-11-19 Slurm placed a `gpu` job on an RTX A6000 (48 GB), where `qwen2.5:32b`
+fits with room to spare. `--gres=gpu:1` takes whatever card is free, so a smaller
+card may push part of the model onto the CPU.
+
+Two things on a V100 look alarming but are harmless:
+
+- The serve log says `skipping CUDA device: compute capability not in compiled
+  architectures`. Only the `cuda_v13` build rejects the V100; Ollama falls back to
+  `cuda_v12` and offloads every layer.
+- The two models do not fit in 32 GB of VRAM together. The engine runs one model
+  over every criterion before switching, so a run pays for one model swap, not one
+  per criterion.
+
+### PDF output
+
+The `.md` and `.html` reports are always written. The `.pdf` needs a
+Unicode-capable engine on PATH. The run tries wkhtmltopdf, then weasyprint, then
+xelatex and lualatex with several Unicode fonts, and prints `no PDF engine found`
+rather than failing if none works. Pandoc's warning about a missing `<title>`
+element during rendering is harmless.
+
+On HPC, `module load texlive/2025` provides xelatex. Load it in the shell that runs
+the review, since rendering happens at the end of the run.
+
+**Do not use weasyprint on Rivanna/Afton.** `pip install weasyprint` succeeds, but
+every render then fails because RHEL 8's libpango lacks a symbol it needs
+(`undefined symbol: pango_context_set_round_glyph_positions`). Use TeX Live.
+
+### Writing a config by hand
+
+The engine (`proposal_reviewer.py`) knows nothing about any particular proposal.
+Everything specific to a funding opportunity (criteria, point caps, section map,
+keywords, model choices) lives in a YAML file under `configs/`, so reviewing a new
+proposal means adding a config, not editing the engine.
 
 See `configs/cdc-ip-26-0102.yaml` (section-targeted scoring) and
 `configs/doe-genesis-16a.yaml` (whole-document scoring) for the two patterns, and
@@ -426,32 +456,27 @@ to IDs with `heading_patterns` rather than falling back to `"*"`:
 Section text is capped per criterion at `max_section_chars` (default 14000) to stay
 inside the context window that `num_ctx` sets (default 16384 tokens). Raise the two
 together. `--dry-run` flags any section that would be cut and warns when the cap
-exceeds what the window can hold. The model awards `0..max` points per criterion,
-and section subtotals roll up via `section_groups` and `section_totals`. The
-`keywords` list is a deterministic regex scan for exact, checkable requirements that
-models sometimes miss (specific platforms, named hubs, required attachments).
+exceeds what the window can hold. Section subtotals roll up via `section_groups` and
+`section_totals`. The `keywords` list is a deterministic regex scan for exact,
+checkable requirements that models sometimes miss (specific platforms, named hubs,
+required attachments).
 
-## Output
+### Running on your own Mac
 
-Every run stamps its files with a shared `YYYYMMDD-HHMMSS` suffix (`<ts>`), so
-repeated runs do not overwrite each other:
+The engine runs the same way on a Mac with a local Ollama:
 
-- `compliance_report_<model>_<ts>.md`: one per model
-- `compliance_report_keywords_<ts>.md`: deterministic phrase coverage
-- `compliance_report_combined_<ts>.md` / `.html` / `.pdf`: the merged report, with
-  synthesized top recommendations, per-section scores for each model, criteria where
-  the models diverge, gaps both models found, shared strengths, and the
-  missing-phrase scan
+    brew install ollama pandoc poppler  # poppler provides pdftotext
+    pip install pyyaml
+    ollama pull gemma3:27b              # two DIFFERENT families; both ~27-32B models
+    ollama pull qwen2.5:32b             # run comfortably on a 64 GB machine
+    # PDF rendering needs a Unicode-capable engine, one of:
+    pip install weasyprint              # or a TeX with xelatex (brew install --cask mactex-no-gui)
 
-The `.md` and `.html` are always written. The `.pdf` needs a Unicode-capable engine
-on PATH. The run tries wkhtmltopdf, then weasyprint, then xelatex and lualatex with
-several Unicode fonts, and prints `no PDF engine found` rather than failing if none
-works. On HPC that means `module load texlive/2025` before the run. Pandoc's warning
-about a missing `<title>` element during rendering is harmless.
+This requires Ollama 0.19 or later (MLX backend on Apple Silicon). The UVA backend
+does not work from a laptop, even on the VPN; see
+[UVA RC GenAI access](#uva-rc-genai-access).
 
-Files land beside the proposal unless `--outdir DIR` says otherwise.
-
-## Other tools
+### Other tools
 
 `page_reducer.py` suggests cuts for a proposal that is over its page limit. It sends
 a `.docx` to a local Ollama model and writes a copy with suggested deletions struck
@@ -460,7 +485,7 @@ through and rewrites in red, to accept or reject in Word. It needs `python-docx`
 
     python page_reducer.py PROPOSAL.docx --model qwen3.6:27b --target-reduction 0.20
 
-## Development
+### Development
 
 The engine depends only on the Python standard library and PyYAML. The tests use
 `unittest` and fake transports, so they make no network calls:
