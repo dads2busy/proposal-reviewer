@@ -341,6 +341,44 @@ laptop:
 
 Open OnDemand's file browser works too.
 
+## Creating a config for a new proposal
+
+The quickest way is to have an LLM draft the config from the solicitation, then check
+its work and fix the section mapping with `--dry-run`. The prompt to use is in
+[`docs/new-config-prompt.md`](docs/new-config-prompt.md).
+
+For the chat, UVA's RC GenAI web interface
+([open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu), NetBadge login) is
+the safest choice, because it may see the draft if needed. A commercial chatbot
+(ChatGPT, Claude, Gemini) is fine for the solicitation, which is public, but never
+give it the draft.
+
+1. Start a new chat. Attach the solicitation, the three example configs
+   (`configs/cdc-ip-26-0102.yaml`, `configs/arpa-h-igor.yaml`,
+   `configs/doe-genesis-16a.yaml`) and `.claude/rules/writing-configs.md`, then paste
+   the prompt. Save the YAML it returns as `configs/<short-name>.yaml`.
+2. Check the rubric by hand. Compare every criterion and `max` against the
+   solicitation's evaluation section, using the table the LLM returns with the
+   config. LLMs sometimes miscopy a point value or add a criterion the solicitation
+   does not have, and the rest of the process will not catch either.
+3. Dry-run the config against the draft:
+
+       python proposal_reviewer.py DRAFT.docx --config configs/<short-name>.yaml --dry-run
+
+   Each criterion should show `found: yes` and a plausible word count, and none
+   should be flagged `⚠ TRUNCATED`.
+4. Fix the mapping. Paste the dry-run output into the same chat with the
+   follow-up prompt in `docs/new-config-prompt.md`, save the corrected YAML, and
+   dry-run again. Repeat until the mapping is clean. The dry-run output contains
+   section numbers and counts, not proposal text, so any chat may see it.
+5. Run the review as described in [Use](#use) or, on HPC,
+   [Running a review on HPC, step by step](#running-a-review-on-hpc-step-by-step).
+6. Commit the config, not the proposal or its reports.
+
+If the draft is spread over several files, merge them into one first (see
+**Proposals in several files** under [Use](#use)), since the dry-run and the review
+both read a single file.
+
 ## Writing a config
 
 See `configs/cdc-ip-26-0102.yaml` (section-targeted scoring) and
