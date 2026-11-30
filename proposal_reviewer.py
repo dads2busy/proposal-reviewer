@@ -242,7 +242,10 @@ def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None)
 
 # ── keyword pass ────────────────────────────────────────────────────
 def keyword_scan(text, keywords):
-    low = text.lower()
+    # Collapse whitespace first: pandoc wraps .docx text at about 72 columns, so
+    # a multi-word phrase often straddles a line break and a literal space in the
+    # pattern would miss it, reporting a phrase as missing when it is present.
+    low = re.sub(r"\s+", " ", text.lower())
     rows = []
     for kw in keywords:
         pat = kw["pattern"]
