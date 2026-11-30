@@ -19,6 +19,9 @@ need:
   you to. Run `allocations` on Rivanna to see yours;
 - access to UVA's RC GenAI service (see step 1).
 
+For the same steps with a real proposal and the output of each command, see the
+[IGoR walkthrough](docs/walkthrough-igor.md).
+
 ### 1. Get a UVA API key
 
 1. Go to [open-webui.rc.virginia.edu](https://open-webui.rc.virginia.edu) and sign
@@ -45,7 +48,9 @@ and finishes by checking that it can reach the UVA API.
 ### 3. Make a config for your funding opportunity
 
 Copy your proposal to Rivanna (with `scp`, or Open OnDemand's file browser at
-[ood.hpc.virginia.edu](https://ood.hpc.virginia.edu)).
+[ood.hpc.virginia.edu](https://ood.hpc.virginia.edu)). If it is split across several
+files, merge them into one first (see
+[Proposals in several files](#proposals-in-several-files)).
 
 A config holds the opportunity's criteria, point values and required phrases. If
 `configs/` already has one for your opportunity, skip the rest of this step.
@@ -55,9 +60,17 @@ Otherwise, copy the solicitation to Rivanna too and have the model draft one:
     python draft_config.py SOLICITATION.pdf --out configs/<short-name>.yaml \
         --proposal PROPOSAL.docx
 
-Then compare the criteria and points in `configs/<short-name>.notes.md` against the
-solicitation. [Creating a config](#creating-a-config-for-a-new-proposal) has the
-details, including how to fix the section mapping.
+If the solicitation is split across several files, list them all. The command
+drafts the config, then dry-runs it against your proposal. Next:
+
+- Compare the criteria and points in `configs/<short-name>.notes.md` against the
+  solicitation.
+- In the dry run, every criterion should show `found: yes`. If one shows `NO` or an
+  implausible word count, fix the mapping, and repeat until it is clean:
+
+      python draft_config.py --revise configs/<short-name>.yaml --proposal PROPOSAL.docx
+
+[Creating a config](#creating-a-config-for-a-new-proposal) has the details.
 
 ### 4. Run a review
 
@@ -73,7 +86,8 @@ than one allocation, it asks you to name one with `--account NAME`.
 You can log out; the job keeps running, and it frees the compute node when it
 finishes. The job may wait in the queue before it starts; `squeue -j <jobid>` shows
 `PENDING` until then, and the log file appears when it starts. A review then takes
-one to two hours. Follow it with the `tail -f` command the script prints; it is
+anywhere from 20 minutes to about two hours, depending on how busy UVA's service is.
+Follow it with the `tail -f` command the script prints; it is
 finished when the log ends with
 `Wrote per-model reports, keywords, and compliance_report_combined_...`.
 
@@ -174,7 +188,7 @@ which is public, but never the draft.
 
 | Run | `run_review.sh` | `--models` | Partition | Time (IGoR, 16 criteria) |
 |---|---|---|---|---|
-| UVA only | (default) | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `standard`, 1 core | estimated 1.5 to 2 hours |
+| UVA only | (default) | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `standard`, 1 core | 22 minutes (2026-11-30) |
 | Hybrid | `--hybrid` | `"uva:Kimi K2.5" qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | 58 minutes (2026-11-19) |
 | Ollama only | `--ollama` | `gemma3:27b qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | |
 
@@ -196,6 +210,11 @@ which is public, but never the draft.
 - **Ollama only** needs no UVA key, and the same one-time
   `bash setup_rivanna.sh --pull-models` as a hybrid run. If you run it interactively
   instead, any GPU partition works, including `bii-gpu` with `--gres=gpu:v100:1`.
+
+Kimi's speed varies with load on UVA's service: one pass over the 16 IGoR criteria
+took 46 minutes on 2026-11-19 and 10 minutes on 2026-11-30. At the slower pace, a
+UVA-only run (two Kimi passes plus the synthesis) would take about an hour and a
+half, which the 3-hour default limit in `run_review.sh` covers.
 
 A UVA-only run just waits on HTTP, so one core is enough. With local Ollama, 2 to 4
 cores is plenty for a GPU-resident model; more buys nothing.
@@ -327,7 +346,8 @@ calls and skips the check.
 The engine reviews one file. When a submission spreads the scored material across
 several (a narrative, a schedule spreadsheet, a task document), merge them into one
 Markdown file with `#` headings first, and review that. The IGoR proposal does this
-with a `build_review_input.py` kept beside the proposal, not in this repo.
+with a `build_review_input.py` kept beside the proposal, not in this repo; the
+[IGoR walkthrough](docs/walkthrough-igor.md) shows how it is used.
 
 ## Reference
 
