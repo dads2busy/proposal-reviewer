@@ -47,7 +47,19 @@ Log in to Rivanna (`ssh <computing-id>@login.hpc.virginia.edu`) and run:
 Paste your key when asked. The script installs everything into your home directory
 and finishes by checking that it can reach the UVA API.
 
-### 3. Make a config for your funding opportunity
+### 3. Practice on a fictional proposal (recommended)
+
+Before using a real draft, review the practice kit's fictional IGoR proposal:
+
+    bash run_review.sh examples/igor-practice/proposal.md configs/arpa-h-igor.yaml \
+        --outdir ~/reviews/practice
+
+This runs the same steps as a real review, described in step 5. When it finishes,
+compare the report with the answer key in
+[`examples/igor-practice/README.md`](examples/igor-practice/README.md), which also
+has exercises on drafting a config from a solicitation.
+
+### 4. Make a config for your funding opportunity
 
 Copy your proposal to Rivanna (with `scp`, or Open OnDemand's file browser at
 [ood.hpc.virginia.edu](https://ood.hpc.virginia.edu)). If it is split across several
@@ -74,7 +86,7 @@ drafts the config, then dry-runs it against your proposal. Next:
 
 [Creating a config](#creating-a-config-for-a-new-proposal) has the details.
 
-### 4. Run a review
+### 5. Run a review
 
 From the login node:
 
@@ -93,7 +105,7 @@ Follow it with the `tail -f` command the script prints; it is
 finished when the log ends with
 `Wrote per-model reports, keywords, and compliance_report_combined_...`.
 
-### 5. Read the report
+### 6. Read the report
 
 The reports are written next to the proposal. Open
 `compliance_report_combined_<timestamp>.pdf` in Open OnDemand's file browser, or
@@ -313,6 +325,10 @@ To check without attaching, `tail ~/review-*.log` shows the progress messages, a
 
 ### Command options
 
+These run `proposal_reviewer.py` directly. On Rivanna, run `module load miniforge`
+first (and `module load texlive/2025` for the PDF); `run_review.sh` does both for
+you.
+
     # Validate a config against a proposal without calling any model:
     python proposal_reviewer.py PROPOSAL --config CONFIG --dry-run
 
@@ -402,6 +418,7 @@ What we have observed so far:
 This is not a published policy and may change, so check the node you are on, and
 again whenever you move to a different one:
 
+    module load miniforge
     python proposal_reviewer.py --config CONFIG --check-provider
 
 Even from an allowed node, the service sometimes drops a reply partway through or
@@ -491,8 +508,9 @@ xelatex and lualatex with several Unicode fonts, and prints `no PDF engine found
 rather than failing if none works. Pandoc's warning about a missing `<title>`
 element during rendering is harmless.
 
-On HPC, `module load texlive/2025` provides xelatex. Load it in the shell that runs
-the review, since rendering happens at the end of the run.
+On HPC, `module load texlive/2025` provides xelatex. `run_review.sh` loads it in the
+job. For an interactive run, load it in the shell that runs the review, since
+rendering happens at the end of the run.
 
 **Do not use weasyprint on Rivanna/Afton.** `pip install weasyprint` succeeds, but
 every render then fails because RHEL 8's libpango lacks a symbol it needs
