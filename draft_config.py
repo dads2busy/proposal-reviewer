@@ -165,11 +165,79 @@ def base_rel(base_path):
         return base_path.name
 
 
+# Top-level keys a revision may change. The per-criterion set is
+# trace_check.MAPPING_KEYS (`section`, `group`); the extra keys here are the
+# file-level mapping controls, which an override has no use for.
+MAPPING_KEYS = trace_check.MAPPING_KEYS | {
+    "heading_patterns", "heading_patterns_replace", "stop_marker",
+    "max_section_chars", "num_ctx"}
+_IGNORED_KEYS = {"trace", "unverified_drops"}
+
+
+def _fields_changed(where, old, new, allowed):
+    """Problems for the fields of two criterion-like dicts that differ, other than
+    `allowed` keys and trace marks."""
+    out = []
+    for k in list(old) + [k for k in new if k not in old]:
+        if k in allowed or k in _IGNORED_KEYS or old.get(k) == new.get(k):
+            continue
+        if k not in new:
+            out.append(f"{where}: `{k}` was removed")
+        elif k not in old:
+            out.append(f"{where}: `{k}` was added ({new[k]!r})")
+        else:
+            out.append(f"{where}: `{k}` changed from {old[k]!r} to {new[k]!r}")
+    return out
+
+
+def _by_name(criteria):
+    return {str(c.get("name") or c.get("id") or i): c
+            for i, c in enumerate(criteria or []) if isinstance(c, dict)}
+
+
+def non_mapping_changes(old, new):
+    """Problems for every difference between two config dicts (the file as read,
+    before any merge) outside the section mapping.
+
+    Allowed: MAPPING_KEYS at the top level, `section` and `group` on any criterion
+    or override, and new `criteria_override` entries that hold only those. Trace
+    marks and `unverified_drops` are ignored."""
+    out = []
+    for k in list(old) + [k for k in new if k not in old]:
+        if k in MAPPING_KEYS or k in _IGNORED_KEYS or old.get(k) == new.get(k):
+            continue
+        if k == "criteria":
+            o, n = _by_name(old.get(k)), _by_name(new.get(k))
+            for name in o:
+                if name not in n:
+                    out.append(f"criterion {name!r} was removed")
+                else:
+                    out += _fields_changed(f"criterion {name!r}", o[name], n[name],
+                                           trace_check.MAPPING_KEYS)
+            out += [f"criterion {name!r} was added" for name in n if name not in o]
+        elif k == "criteria_override":
+            o, n = old.get(k) or {}, new.get(k) or {}
+            for oid in list(o) + [i for i in n if i not in o]:
+                a, b = o.get(oid) or {}, n.get(oid) or {}
+                out += _fields_changed(f"criteria_override {oid}", a, b,
+                                       trace_check.MAPPING_KEYS)
+        elif k not in new:
+            out.append(f"`{k}` was removed")
+        elif k not in old:
+            out.append(f"`{k}` was added")
+        else:
+            out.append(f"`{k}` changed")
+    return out
+
+
 def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
-                       schema_text):
+                       schema_text, merged_text=None):
     text = revise_prompt.replace(DRYRUN_PLACEHOLDER, dryrun_text.strip())
     text += ("\n\nThe config as it stands:\n\n```yaml\n" + config_text.strip()
              + "\n```")
+    if merged_text:
+        text += ("\n\nThe merged config, for reference; edit only the extending "
+                 "file:\n\n```yaml\n" + merged_text.strip() + "\n```")
     if headings:
         text += ("\n\nThese are the heading-like lines in the draft, in order, for "
                  "writing `heading_patterns` if the mapping needs them:\n\n"
@@ -390,12 +458,14 @@ def mark_failures(text, trace):
             "were marked.\n" + body)
 
 
-def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=None):
+def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=None,
+                   validate=None):
     """Call the model until it returns a config with no errors.
 
     Returns (yaml_text, notes, warnings, trace). Any problem in a reply, an error,
     a warning such as points that do not add up, or (when `solicitation_text` is
-    given) a trace failure, earns one more attempt that names it. A config with only
+    given) a trace failure, or a problem from `validate(parsed_reply)`, which counts
+    as an error, earns one more attempt that names it. A config with only
     warnings or trace failures is usable, so the best such reply is kept and
     returned if the retry comes back worse. Criteria that still fail the trace check
     are marked `trace: unverified` in the returned text. `trace` is a TraceResult,
@@ -412,6 +482,8 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
             errors, warnings = [str(e)], []
         else:
             errors, warnings = check_config(cfg)
+            if validate:
+                errors = errors + validate(child)
             if not errors and solicitation_text is not None:
                 trace = trace_check.check_trace(child, solicitation_text)
         trace_errors = trace.errors if trace else []
@@ -568,19 +640,26 @@ def main():
         sys.exit(str(e))
 
     solicitation_text = None
+    revise_check = None
     if revising:
         config_text = out.read_text()
         try:
-            cfg = merged_from_text(config_text)
+            old_child = yaml.safe_load(config_text)
+            cfg = config_loader.load_config(out)
         except (yaml.YAMLError, config_loader.ConfigError) as e:
             sys.exit(f"{out} is not a valid config: {e}")
+        merged_text = None
+        if isinstance(old_child, dict) and old_child.get("extends"):
+            merged_text = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
+        revise_check = lambda parsed: non_mapping_changes(old_child, parsed)
         errors, _ = check_config(cfg)
         if errors:
             sys.exit(f"{out} has problems to fix by hand first:\n- " + "\n- ".join(errors))
         report, full_text = run_dry_run(cfg, proposal)
         print(f"Dry run before revising:\n\n{report}", file=sys.stderr)
         prompt = revise_user_prompt(revise_prompt, report, config_text,
-                                    heading_lines(full_text), schema)
+                                    heading_lines(full_text), schema,
+                                    merged_text=merged_text)
         what = f"Revising the section mapping of {out.name}"
     else:
         sols = [Path(a).expanduser() for a in args.solicitation]
@@ -624,7 +703,7 @@ def main():
     try:
         text, notes, warnings, trace = ask_for_config(
             chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None,
-            solicitation_text=solicitation_text)
+            solicitation_text=solicitation_text, validate=revise_check)
     except ProviderError as e:
         sys.exit(str(e))
     except DraftError as e:

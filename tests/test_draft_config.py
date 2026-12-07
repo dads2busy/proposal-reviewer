@@ -491,3 +491,108 @@ class TestPromptExampleAndFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CHILD = """\
+extends: agencies/nsf.yaml
+name: "Child"
+heading_patterns:
+  - {pattern: '^A', id: "1"}
+criteria_override:
+  nsf.im:
+    max: 30
+    points_basis: published
+    source: "Intellectual merit is worth thirty points in total here"
+criteria:
+  - section: "2"
+    name: "Extra"
+    max: 5
+    look_for: "x"
+    group: "G"
+"""
+
+
+def child():
+    return yaml.safe_load(CHILD)
+
+
+class TestNonMappingChanges(unittest.TestCase):
+    def test_revise_may_add_mapping_override(self):
+        new = child()
+        new["criteria_override"]["nsf.bi"] = {"section": "3", "group": "H"}
+        new["heading_patterns"] = [{"pattern": "^B", "id": "3"}]
+        new["heading_patterns_replace"] = True
+        new["stop_marker"] = "References"
+        new["max_section_chars"] = 20000
+        new["num_ctx"] = 32768
+        new["criteria"][0]["section"] = "9"
+        new["criteria_override"]["nsf.im"]["section"] = "2"
+        self.assertEqual(dc.non_mapping_changes(child(), new), [])
+
+    def test_revise_may_not_change_max(self):
+        new = child()
+        new["criteria_override"]["nsf.im"]["max"] = 40
+        problems = dc.non_mapping_changes(child(), new)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("nsf.im", problems[0])
+        self.assertIn("max", problems[0])
+
+    def test_new_override_with_non_mapping_field_is_flagged(self):
+        new = child()
+        new["criteria_override"]["nsf.bi"] = {"section": "3", "max": 9}
+        self.assertTrue(any("nsf.bi" in p and "max" in p
+                            for p in dc.non_mapping_changes(child(), new)))
+
+    def test_plain_config_changes_are_flagged(self):
+        old, new = good(), good()
+        new["criteria"][0]["max"] = 11
+        new["criteria"][1]["section"] = "2"
+        new["name"] = "Other"
+        new["criteria"].pop(1)
+        problems = dc.non_mapping_changes(old, new)
+        joined = " ".join(problems)
+        self.assertIn("name", joined)
+        self.assertIn("Overall", joined)
+        self.assertIn("max", joined)
+
+    def test_dropped_or_extended_fields_flagged(self):
+        new = child()
+        new["criteria_drop"] = ["nsf.bi"]
+        del new["criteria_override"]["nsf.im"]["source"]
+        self.assertEqual(len(dc.non_mapping_changes(child(), new)), 2)
+
+    def test_trace_marks_ignored(self):
+        new = child()
+        new["criteria"][0]["trace"] = "unverified"
+        new["criteria_override"]["nsf.im"]["trace"] = "unverified"
+        new["unverified_drops"] = ["x"]
+        self.assertEqual(dc.non_mapping_changes(child(), new), [])
+        self.assertEqual(dc.non_mapping_changes(new, child()), [])
+
+
+class TestReviseMerged(unittest.TestCase):
+    def test_revise_prompt_attaches_merged(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        text = dc.revise_user_prompt(revise, "DRY", "extends: x", [], "SCHEMA",
+                                     merged_text="MERGED-CONFIG")
+        self.assertIn("MERGED-CONFIG", text)
+        self.assertIn("for reference; edit only the extending file", text)
+        plain = dc.revise_user_prompt(revise, "DRY", "name: x", [], "SCHEMA")
+        self.assertNotIn("The merged config", plain)
+
+    def test_ask_validate_problems_earn_a_retry(self):
+        replies = [f"```yaml\n{GOOD}```", f"```yaml\n{GOOD}```"]
+        prompts = []
+        calls = []
+
+        def chat(model, system, user, timeout=None, num_ctx=None):
+            prompts.append(user)
+            return replies.pop(0)
+
+        def validate(parsed):
+            calls.append(parsed)
+            return ["changed max of Aims"] if len(calls) == 1 else []
+
+        dc.ask_for_config(chat, "m", "PROMPT", validate=validate)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("changed max of Aims", prompts[1])

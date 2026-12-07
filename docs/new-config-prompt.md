@@ -120,6 +120,12 @@ numbered sections" lists the section IDs the parser found in the draft. Fix the 
 so every criterion maps to a section that exists. Return the complete corrected config
 in a single ```yaml code block, then explain each change.
 
+If the config has an `extends:` line, edit only that file, and change the mapping
+only: `heading_patterns`, `heading_patterns_replace`, `stop_marker`, and
+`criteria_override` entries that hold only `section` and `group`. A merged copy is
+attached for reference. Do not edit the base, and do not change any other field of an
+override or a criterion; a reply that does will be sent back.
+
 [paste dry-run output here]
 
 ---
