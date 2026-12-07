@@ -489,10 +489,6 @@ class TestPromptExampleAndFallback(unittest.TestCase):
         self.assertIn("were not", dc.detect_sponsor("x", two)[1])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 CHILD = """\
 extends: agencies/nsf.yaml
 name: "Child"
@@ -567,7 +563,34 @@ class TestNonMappingChanges(unittest.TestCase):
         new["criteria_override"]["nsf.im"]["trace"] = "unverified"
         new["unverified_drops"] = ["x"]
         self.assertEqual(dc.non_mapping_changes(child(), new), [])
-        self.assertEqual(dc.non_mapping_changes(new, child()), [])
+
+    def test_removed_trace_marks_and_drops_are_flagged(self):
+        old = child()
+        old["criteria"][0]["trace"] = "unverified"
+        old["criteria_override"]["nsf.im"]["trace"] = "unverified"
+        old["unverified_drops"] = ["nsf.bi", "nsf.x"]
+        new = child()
+        new["unverified_drops"] = ["nsf.x"]
+        problems = dc.non_mapping_changes(old, new)
+        joined = " ".join(problems)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("trace", joined)
+        self.assertIn("nsf.bi", joined)
+        self.assertIn("unverified_drops", joined)
+        new = child()
+        new["unverified_drops"] = ["nsf.bi", "nsf.x"]
+        new["criteria"][0]["trace"] = "unverified"
+        new["criteria_override"]["nsf.im"]["trace"] = "unverified"
+        self.assertEqual(len(dc.non_mapping_changes(old, new)), 0)
+
+    def test_revise_prompt_says_to_keep_marks(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        text = dc.revise_user_prompt(revise, "DRY", "name: x", [], "SCHEMA")
+        for t in (revise, text):
+            self.assertIn("trace: unverified", t)
+            self.assertIn("unverified_drops", t)
+        self.assertIn("heading_patterns_replace", text)
+        self.assertIn("criteria_override", text)
 
 
 class TestReviseMerged(unittest.TestCase):
@@ -596,3 +619,7 @@ class TestReviseMerged(unittest.TestCase):
         dc.ask_for_config(chat, "m", "PROMPT", validate=validate)
         self.assertEqual(len(prompts), 2)
         self.assertIn("changed max of Aims", prompts[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

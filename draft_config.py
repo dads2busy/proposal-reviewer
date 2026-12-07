@@ -243,10 +243,19 @@ MAPPING_KEYS = trace_check.MAPPING_KEYS | {
 _IGNORED_KEYS = {"trace", "unverified_drops"}
 
 
+def _trace_mark_removed(where, old, new):
+    """Problems when a `trace` mark on `old` is gone or changed in `new`. Adding a
+    mark is harmless, but dropping one would hide a failed trace check."""
+    if old.get("trace") and new.get("trace") != old["trace"]:
+        return [f"{where}: the `trace: {old['trace']}` mark was removed or changed; "
+                "keep it"]
+    return []
+
+
 def _fields_changed(where, old, new, allowed):
     """Problems for the fields of two criterion-like dicts that differ, other than
-    `allowed` keys and trace marks."""
-    out = []
+    `allowed` keys and trace marks (a removed mark is a problem)."""
+    out = _trace_mark_removed(where, old, new)
     for k in list(old) + [k for k in new if k not in old]:
         if k in allowed or k in _IGNORED_KEYS or old.get(k) == new.get(k):
             continue
@@ -269,9 +278,14 @@ def non_mapping_changes(old, new):
     before any merge) outside the section mapping.
 
     Allowed: MAPPING_KEYS at the top level, `section` and `group` on any criterion
-    or override, and new `criteria_override` entries that hold only those. Trace
-    marks and `unverified_drops` are ignored."""
+    or override, and new `criteria_override` entries that hold only those. Adding
+    trace marks or ids in `unverified_drops` is ignored; removing them is a change."""
     out = []
+    lost = [d for d in old.get("unverified_drops") or []
+            if d not in (new.get("unverified_drops") or [])]
+    if lost:
+        out.append("`unverified_drops` lost " + ", ".join(map(str, lost))
+                   + "; keep every id")
     for k in list(old) + [k for k in new if k not in old]:
         if k in MAPPING_KEYS or k in _IGNORED_KEYS or old.get(k) == new.get(k):
             continue
@@ -312,8 +326,11 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
                  "writing `heading_patterns` if the mapping needs them:\n\n"
                  + "\n".join(headings))
     text += ("\n\nChange only what the mapping needs: `section`, `group`, "
-             "`heading_patterns`, `stop_marker`, `max_section_chars` and `num_ctx`. "
-             "Keep every criterion, point value and look_for as it is.")
+             "`heading_patterns`, `heading_patterns_replace`, `stop_marker`, "
+             "`max_section_chars` and `num_ctx`, plus `criteria_override` entries "
+             "that hold only `section` and `group`. Keep every criterion, point "
+             "value and look_for as it is. Keep every `trace: unverified` line "
+             "and the `unverified_drops` list exactly as they are.")
     return text + "\n\n" + attach("writing-configs.md", schema_text)
 
 

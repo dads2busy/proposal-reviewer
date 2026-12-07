@@ -124,7 +124,8 @@ If the config has an `extends:` line, edit only that file, and change the mappin
 only: `heading_patterns`, `heading_patterns_replace`, `stop_marker`, and
 `criteria_override` entries that hold only `section` and `group`. A merged copy is
 attached for reference. Do not edit the base, and do not change any other field of an
-override or a criterion; a reply that does will be sent back.
+override or a criterion; a reply that does will be sent back. Keep every
+`trace: unverified` line and the `unverified_drops` list exactly as they are.
 
 [paste dry-run output here]
 
