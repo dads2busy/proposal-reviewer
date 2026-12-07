@@ -220,6 +220,15 @@ class TestHeadingLines(unittest.TestCase):
                          ["# 1. Introduction", "TA1. Digital twins of disease",
                           "2.1 Background"])
 
+    def test_bold_and_underlined_headings_are_included(self):
+        text = ("**System architecture and interfaces**\n"
+                "[Technical Plan]{.underline}\n"
+                "A paragraph with **bold words** inside it is body text.\n"
+                "**" + "x" * 150 + "**\n")
+        self.assertEqual(dc.heading_lines(text),
+                         ["**System architecture and interfaces**",
+                          "[Technical Plan]{.underline}"])
+
     def test_limit(self):
         text = "\n".join(f"# {i}. H" for i in range(10))
         self.assertEqual(len(dc.heading_lines(text, limit=3)), 3)
@@ -951,6 +960,15 @@ class TestReviseSplit(unittest.TestCase):
         flat = " ".join(revise.split())
         self.assertIn("may replace it with two or more parts", flat)
         self.assertIn("must sum to the parent's `max`", flat)
+
+
+
+class TestTemplateAndPatternRules(unittest.TestCase):
+    def test_prompts_use_the_template_and_tolerant_patterns(self):
+        draft, revise, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        self.assertIn("proposal template", " ".join(draft.split()))
+        self.assertIn("proposal template", " ".join(extend.split()))
+        self.assertIn("'^[#*\\s]*TA1\\.\\s'", revise)
 
 
 if __name__ == "__main__":

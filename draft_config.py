@@ -428,11 +428,15 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
 
 
 _HEADING = re.compile(r"^\s*(\*\*)?(\d+(\.\d+)+[.):]?|\d+[.):]|[A-Z]{1,5}\d*[.):])\s+[A-Za-z]")
+# Headings with no number or code that a Word draft carries as a bold or underlined
+# paragraph, which pandoc writes as `**...**` or `[...]{.underline}`.
+_STYLED_HEADING = re.compile(r"^(\*\*[^*\n]{3,100}\*\*|\[[^\]\n]{3,100}\]\{\.underline\})[.:]?$")
 
 
 def heading_lines(text, limit=MAX_HEADING_LINES):
-    """Lines of the draft that look like headings: markdown `#` lines, and short
-    lines that open with a number or a short code such as "TA1.".
+    """Lines of the draft that look like headings: markdown `#` lines, short lines
+    that open with a number or a short code such as "TA1.", and short lines that
+    are wholly bold or underlined.
 
     Sent only to the model doing the revision, which runs on UVA or local
     Ollama, never a commercial service."""
@@ -441,7 +445,8 @@ def heading_lines(text, limit=MAX_HEADING_LINES):
         s = ln.strip()
         if not s or "...." in s:
             continue
-        if s.startswith("#") or (len(s) <= 120 and _HEADING.match(s)):
+        if s.startswith("#") or (len(s) <= 120 and (_HEADING.match(s)
+                                                     or _STYLED_HEADING.match(s))):
             out.append(s[:160])
             if len(out) >= limit:
                 break

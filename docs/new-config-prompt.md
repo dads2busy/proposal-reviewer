@@ -35,7 +35,9 @@ regex pass checks for required phrases, and the results are merged into one repo
 Attached are:
 
 - **The solicitation** for the funding opportunity. This is the source for every
-  criterion, point value and requirement in the config.
+  criterion, point value and requirement in the config. It may include the
+  sponsor's proposal template, the outline a proposal must follow; if it does, take
+  the sections and `heading_patterns` from the template's headings.
 - **Three example configs.** `cdc-ip-26-0102.yaml` scores numbered proposal sections
   against a published point table. `arpa-h-igor.yaml` handles a solicitation that
   gives no point values and a draft whose headings carry no numbers, so it uses
@@ -74,7 +76,9 @@ Rules:
 4. **Write `look_for` from the solicitation's own language**: what reviewers reward,
    what a strong response contains, and any explicit must-haves.
 5. **Map each criterion to a section.** Use the section numbers in the outline the
-   solicitation asks proposals to follow. I have not shown you the draft, so these
+   solicitation asks proposals to follow, or in the attached template if there is
+   one. Where the outline lists separate parts (for example one subsection per
+   technical area), give each part its own criterion and section. I have not shown you the draft, so these
    are a first guess; I will correct them from a dry run. If the required outline has
    unnumbered headings, write `heading_patterns` from those heading names. Use
    `section: "*"` only for criteria that span the whole proposal, and give each such
@@ -165,7 +169,10 @@ Work in this order:
    section holds unnumbered subheadings that a criterion would score separately
    (for example one subheading per technical area), write `heading_patterns` that
    give each its own id, such as `4.1`, `4.2`. Make each pattern match only its
-   heading line.
+   heading line, and let it accept whatever markup comes before the label: a
+   heading may be a `##` line, a bold line or plain text, so write
+   `'^[#*\s]*TA1\.\s'`, not `'^## TA1\.'`. The lines attached are as the draft
+   has them; a heading shown in bold may have no `#` at all.
 2. **Split where a criterion spans several sections.** A criterion with
    `section: "*"`, or one whose section holds several of the sections named in step
    1, is scored on more text than it should be, or on the opening pages only. In a
@@ -210,7 +217,9 @@ path under `configs/`, which the script fills in.
 I need a YAML config for a grant-proposal compliance reviewer, for a sponsor that
 already has a base config. The base is attached. It holds criteria, keywords and
 context that apply to every solicitation from this sponsor. Write a config that
-extends it for the attached solicitation.
+extends it for the attached solicitation. If the solicitation files include a
+proposal template whose outline differs from the base's, add `heading_patterns`
+for the template's headings.
 
 Return only an extending config. It must start with `extends: <base>` and then give
 a `name`, and it holds only what differs from the base. Rules:
