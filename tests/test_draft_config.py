@@ -469,6 +469,21 @@ class TestPromptExampleAndFallback(unittest.TestCase):
         res = tc.check_trace(child, passage)
         self.assertEqual(res.errors, [])
 
+    def test_with_base_prompt_covers_totals_and_example_follows_it(self):
+        import re
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        self.assertIn("`total_points`", extend)
+        self.assertIn("`section_totals`", extend)
+        block = re.search(r"```yaml\n(extends: agencies/nsf.yaml.*?)```", extend, re.S)
+        child = yaml.safe_load(block.group(1))
+        self.assertEqual(child["total_points"], 100)
+        self.assertEqual(sum(child["section_totals"].values()), 100)
+        self.assertIn(child["criteria"][0]["group"], child["section_totals"])
+
+    def test_full_prompt_says_examples_predate_trace_fields(self):
+        draft, _, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        self.assertIn("predate rules 13 and 14", draft)
+
     def test_flow_style_failure_is_marked_by_fallback(self):
         flow = ('name: T\nmodels: [a, b]\ncriteria:\n'
                 f'  - {{section: "1", name: Approach, max: 30, look_for: x, '
@@ -619,6 +634,33 @@ class TestReviseMerged(unittest.TestCase):
         dc.ask_for_config(chat, "m", "PROMPT", validate=validate)
         self.assertEqual(len(prompts), 2)
         self.assertIn("changed max of Aims", prompts[1])
+
+
+class TestDraftWithBaseValidate(unittest.TestCase):
+    def test_reply_without_extends_earns_retry(self):
+        base = ('name: Base\nmodels: ["a", "b"]\ncriteria:\n'
+                '  - {id: aims, section: "1", name: A, max: 5, look_for: la}\n')
+        bad = GOOD
+        good = 'name: C\nextends: agencies/b.yaml\n'
+        prompts = []
+        chat = scripted([f"```yaml\n{bad}```", f"```yaml\n{good}```"], prompts)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "agencies").mkdir()
+            (Path(d) / "agencies" / "b.yaml").write_text(base)
+            with mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
+                text, _, _, _ = dc.ask_for_config(
+                    chat, "m", "PROMPT", base="agencies/b.yaml")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("must start with `extends: agencies/b.yaml`", prompts[1])
+        self.assertIn("complete extending config", prompts[1])
+        self.assertNotIn("the complete config again", prompts[1])
+        self.assertIn("extends: agencies/b.yaml", text)
+
+    def test_different_base_is_a_problem(self):
+        check = dc.extends_check("agencies/nsf.yaml")
+        self.assertEqual(check({"extends": "agencies/nsf.yaml"}), [])
+        self.assertEqual(len(check({"extends": "agencies/nih-research.yaml"})), 1)
+        self.assertEqual(len(check({"name": "x"})), 1)
 
 
 if __name__ == "__main__":

@@ -544,8 +544,18 @@ def mark_failures(text, trace):
             "were marked.\n" + body)
 
 
+def extends_check(base):
+    """A `validate` function for ask_for_config: the reply must extend `base`."""
+    def check(parsed):
+        if isinstance(parsed, dict) and parsed.get("extends") == base:
+            return []
+        return [f"The config must start with `extends: {base}` and list only what "
+                "the solicitation adds, changes or drops."]
+    return check
+
+
 def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=None,
-                   validate=None):
+                   validate=None, base=None):
     """Call the model until it returns a config with no errors.
 
     Returns (yaml_text, notes, warnings, trace). Any problem in a reply, an error,
@@ -557,6 +567,11 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
     are marked `trace: unverified` in the returned text. `trace` is a TraceResult,
     or None when no solicitation text was given."""
     prompt, usable = user_prompt, None
+    if base:
+        own = validate
+        check_base_ext = extends_check(base)
+        validate = (lambda parsed: check_base_ext(parsed) + (own(parsed) if own else []))
+    again = ("the complete extending config" if base else "the complete config")
     for attempt in range(MAX_ATTEMPTS):
         reply = chat_fn(model, SYSTEM, prompt, timeout=CALL_TIMEOUT, num_ctx=num_ctx)
         trace = None
@@ -589,7 +604,7 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
                       + "\n- ".join(problems)
                       + "\n\nFix each one. Where the solicitation itself requires a "
                         "value flagged here, keep it and say why in your notes. Return "
-                        "the complete config again in a single ```yaml block.")
+                        f"{again} again in a single ```yaml block.")
     if usable:
         _, text, notes, warnings, trace = usable
         if trace and (trace.unverified or trace.unverified_overrides
@@ -727,6 +742,7 @@ def main():
 
     solicitation_text = None
     revise_check = None
+    base = None
     if revising:
         config_text = out.read_text()
         try:
@@ -763,7 +779,6 @@ def main():
                      f"describe the program, the required outline and the evaluation "
                      f"criteria (--pages FIRST-LAST for a single PDF).")
         solicitation_text = "\n\n".join(t for _, t in sol_texts)
-        base = None
         if args.no_base:
             reason = "--no-base"
         elif args.base:
@@ -789,7 +804,8 @@ def main():
     try:
         text, notes, warnings, trace = ask_for_config(
             chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None,
-            solicitation_text=solicitation_text, validate=revise_check)
+            solicitation_text=solicitation_text, validate=revise_check,
+            base=base)
     except ProviderError as e:
         sys.exit(str(e))
     except DraftError as e:
