@@ -1123,5 +1123,168 @@ class TestArpaHBase(unittest.TestCase):
         self.assertEqual(sum(maxes), base["total_points"])
 
 
+class TestSectionHeadings(unittest.TestCase):
+    """The model picks heading lines; code writes the patterns."""
+
+    def test_pattern_from_bold_heading(self):
+        from proposal_reviewer import parse_sections
+        text = "# 1 Aims\nx\n**TA3. Interop procedures**\nbody\n"
+        p = dc.build_heading_pattern("**TA3. Interop procedures**", text)
+        self.assertIsNotNone(p)
+        self.assertFalse(p.endswith("$"))
+        self.assertTrue(p.startswith(r"^[#*\s\[]*"))
+        secs = parse_sections(text, [{"pattern": p, "id": "4.3"}])
+        self.assertEqual(secs["4.3"]["body"], "body")
+
+    def test_underlined_and_markdown_headings(self):
+        from proposal_reviewer import parse_sections
+        text = "[4. Technical Plan]{.underline}\nplan\n## Risk Mitigation\nrisk\n"
+        p = dc.build_heading_pattern("[4. Technical Plan]{.underline}", text)
+        q = dc.build_heading_pattern("## Risk Mitigation", text)
+        secs = parse_sections(text, [{"pattern": p, "id": "4"}, {"pattern": q, "id": "5"}])
+        self.assertEqual(secs["4"]["body"], "plan")
+        self.assertEqual(secs["5"]["body"], "risk")
+
+    def test_contents_entry_skipped(self):
+        from proposal_reviewer import parse_sections
+        text = ("[TA3. Interop procedures \\*\\*3\n[12](#_Toc1)](#_Toc1)\n\n"
+                "**TA3. Interop procedures**\nbody\n")
+        p = dc.build_heading_pattern("**TA3. Interop procedures**", text)
+        self.assertIsNotNone(p)
+        secs = parse_sections(text, [{"pattern": p, "id": "4.3"}])
+        self.assertEqual(secs["4.3"]["body"], "body")
+
+    def test_dotted_contents_line_skipped(self):
+        text = "TA3. Interop procedures ........ 12\n**TA3. Interop procedures**\nbody\n"
+        self.assertIsNotNone(dc.build_heading_pattern("**TA3. Interop procedures**", text))
+
+    def test_earlier_duplicate_lengthens(self):
+        from proposal_reviewer import parse_sections
+        head = ("**TA3. Interop procedures and the long tail of a heading that "
+                "runs past sixty characters**")
+        text = ("# 1 Aims\nTA3. Interop procedures and the long tail of a heading "
+                "that runs\nmore\n" + head + "\nbody\n")
+        p = dc.build_heading_pattern(head, text)
+        self.assertIsNotNone(p)
+        self.assertIn("characters", p)
+        secs = parse_sections(text, [{"pattern": p, "id": "4.3"}])
+        self.assertEqual(secs["4.3"]["body"], "body")
+
+    def test_short_label_used_when_it_is_enough(self):
+        head = ("**TA3. Interop procedures and the long tail of a heading that "
+                "runs past sixty characters**")
+        p = dc.build_heading_pattern(head, "# 1 Aims\n" + head + "\nbody\n")
+        self.assertNotIn("characters", p)
+
+    def test_earlier_identical_line_is_unmatchable(self):
+        text = "TA3. Interop\nmore\n**TA3. Interop**\nbody\n"
+        self.assertIsNone(dc.build_heading_pattern("**TA3. Interop**", text))
+
+    def test_unmatchable_is_reported_by_id(self):
+        text = "# 1 Aims\nx\n"
+        self.assertIsNone(dc.build_heading_pattern("**Secret Plan Words**", text))
+        cfg = {"section_headings": [{"line": "**Secret Plan Words**", "id": "4.3"}]}
+        problems = dc.section_heading_problems(cfg, text)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("id '4.3'", problems[0])
+        self.assertNotIn("Secret", problems[0])
+        self.assertNotIn("Plan", problems[0])
+
+    def test_good_entries_raise_no_problem(self):
+        text = "# 1 Aims\n**TA3. Interop**\nbody\n"
+        cfg = {"section_headings": [{"line": "**TA3. Interop**", "id": "4.3"}]}
+        self.assertEqual(dc.section_heading_problems(cfg, text), [])
+        self.assertEqual(dc.section_heading_problems({"name": "x"}, text), [])
+
+    def test_entry_missing_line_or_id_is_reported(self):
+        text = "**TA3. Interop**\nbody\n"
+        cfg = {"section_headings": [{"id": "4.3"}, {"line": "**TA3. Interop**"}, "x"]}
+        problems = dc.section_heading_problems(cfg, text)
+        self.assertEqual(len(problems), 3)
+        self.assertTrue(all("`line` and `id`" in p for p in problems))
+        self.assertFalse(any("Interop" in p for p in problems))
+
+    def test_section_headings_is_a_mapping_key(self):
+        self.assertIn("section_headings", dc.MAPPING_KEYS)
+        old = {"name": "P", "criteria": []}
+        new = dict(old, section_headings=[{"line": "x", "id": "1"}])
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_apply_rewrites_text(self):
+        from proposal_reviewer import parse_sections
+        draft = "# 1 Aims\nx\n**TA3. Interop procedures**\nbody\n"
+        cfg_text = ("name: P  # the program\n"
+                    "# patterns we wrote by hand\n"
+                    "heading_patterns:\n"
+                    "  - {pattern: '^Old', id: \"9\"}\n"
+                    "section_headings:\n"
+                    "  - line: \"**TA3. Interop procedures**\"\n"
+                    "    id: \"4.3\"\n"
+                    "criteria: []\n")
+        out = dc.apply_section_headings(cfg_text, draft)
+        self.assertNotIn("section_headings", out)
+        self.assertIn("# the program", out)
+        self.assertIn("# patterns we wrote by hand", out)
+        self.assertIn("'^Old'", out)
+        cfg = yaml.safe_load(out)
+        self.assertEqual(cfg["heading_patterns"][0], {"pattern": "^Old", "id": "9"})
+        self.assertEqual(cfg["heading_patterns"][1]["id"], "4.3")
+        self.assertEqual(cfg["criteria"], [])
+        secs = parse_sections(draft, cfg["heading_patterns"])
+        self.assertEqual(secs["4.3"]["body"], "body")
+
+    def test_apply_creates_heading_patterns(self):
+        draft = "**TA1. Twins**\nbody\n"
+        cfg_text = ("name: P\nsection_headings:\n- line: '**TA1. Twins**'\n  id: 4.1\n\n"
+                    "# criteria follow\ncriteria: []\n")
+        out = dc.apply_section_headings(cfg_text, draft)
+        cfg = yaml.safe_load(out)
+        self.assertNotIn("section_headings", cfg)
+        self.assertEqual([h["id"] for h in cfg["heading_patterns"]], ["4.1"])
+        self.assertIn("# criteria follow", out)
+        self.assertEqual(cfg["criteria"], [])
+
+    def test_apply_appends_to_a_flow_list(self):
+        draft = "**TA1. Twins**\nbody\n"
+        cfg_text = ("name: P\nheading_patterns: [{pattern: '^Old', id: '9'}]\n"
+                    "section_headings: [{line: '**TA1. Twins**', id: '4.1'}]\n")
+        cfg = yaml.safe_load(dc.apply_section_headings(cfg_text, draft))
+        self.assertEqual([h["id"] for h in cfg["heading_patterns"]], ["9", "4.1"])
+        self.assertNotIn("section_headings", cfg)
+
+    def test_apply_quotes_an_apostrophe(self):
+        import re
+        draft = "# 1 Aims\nx\n**TA2. The Proposer's Plan**\nbody\n"
+        cfg_text = ("name: P\nsection_headings:\n"
+                    "  - {line: \"**TA2. The Proposer's Plan**\", id: \"4.2\"}\n")
+        out = dc.apply_section_headings(cfg_text, draft)
+        cfg = yaml.safe_load(out)
+        pat = cfg["heading_patterns"][0]["pattern"]
+        self.assertEqual(pat, dc.build_heading_pattern("**TA2. The Proposer's Plan**", draft))
+        self.assertTrue(re.search(pat, "**TA2. The Proposer's Plan**"))
+        again = yaml.safe_load(yaml.safe_dump(cfg))
+        self.assertEqual(again, cfg)
+
+    def test_revise_check_uses_the_replys_stop_marker(self):
+        whole = "# 1 Aims\nx\n# Appendix\n**TA9. Extra**\nbody\n"
+        old = {"name": "P", "criteria": [], "stop_marker": "Appendix"}
+        check = dc.revise_validator(old, whole, old["stop_marker"])
+        entry = [{"line": "**TA9. Extra**", "id": "9"}]
+        self.assertEqual(len(check(dict(old, section_headings=entry))), 1)
+        moved = dict(old, stop_marker="Nowhere", section_headings=entry)
+        self.assertEqual(check(moved), [])
+        self.assertEqual(dc.draft_for_reply(moved, whole, "Appendix"), whole)
+
+    def test_draft_for_reply_falls_back_to_the_old_marker(self):
+        whole = "a\n# Appendix\nb\n"
+        bad = {"extends": "agencies/no-such-base.yaml", "stop_marker": "Nowhere"}
+        self.assertEqual(dc.draft_for_reply(bad, whole, "Appendix"), "a\n")
+        self.assertEqual(dc.draft_for_reply(None, whole, "Appendix"), "a\n")
+
+    def test_apply_leaves_other_configs_alone(self):
+        cfg_text = "name: P   # note\nheading_patterns:\n  - {pattern: '^A', id: '1'}\n"
+        self.assertEqual(dc.apply_section_headings(cfg_text, "A\n"), cfg_text)
+
+
 if __name__ == "__main__":
     unittest.main()

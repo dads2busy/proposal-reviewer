@@ -53,7 +53,7 @@ import providers
 import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
-                               cut_at_stop_marker, dry_run, extract_text,
+                               _toc_link, cut_at_stop_marker, dry_run, extract_text,
                                criterion_sections, get_body, parse_sections,
                                resolve_group)
 
@@ -280,7 +280,7 @@ def base_rel(base_path):
 # file-level mapping controls, which an override has no use for.
 MAPPING_KEYS = trace_check.MAPPING_KEYS | {
     "heading_patterns", "heading_patterns_replace", "stop_marker",
-    "max_section_chars", "num_ctx", "section_groups"}
+    "max_section_chars", "num_ctx", "section_groups", "section_headings"}
 _IGNORED_KEYS = {"trace", "unverified_drops", "unverified_context"}
 
 
@@ -518,6 +518,157 @@ def heading_lines(text, limit=MAX_HEADING_LINES):
                 break
     return out
 
+
+
+# ── heading patterns written by code ────────────────────────────────
+# A revision names unnumbered headings by copying a line from the attached
+# heading list (`section_headings: [{line, id}]`); code turns each line into a
+# `heading_patterns` regex, since models write broken ones.
+_PATTERN_HEAD = r"^[#*\s\[]*"
+_SHORT_LABEL = 60
+
+
+def _heading_label(line):
+    """The words of a heading line without its markdown: `#`, `*`, `[` and
+    `]{.underline}`."""
+    return line.strip().replace("]{.underline}", "").strip("#*[ \t")
+
+
+def build_heading_pattern(line, text):
+    """A `heading_patterns` regex whose first match in `text` is `line`, or None.
+
+    Tries the label's words up to 60 characters, then all of them. Lines that
+    parse_sections skips (contents links, dotted contents lines) are skipped
+    here too."""
+    words = _heading_label(line).split()
+    if not words:
+        return None
+    short, size = [], -1
+    for w in words:
+        if short and size + 1 + len(w) > _SHORT_LABEL:
+            break
+        short.append(w)
+        size += 1 + len(w)
+    lines = text.splitlines()
+    target = line.strip()
+    for cand in ([short, words] if len(short) < len(words) else [words]):
+        pattern = _PATTERN_HEAD + r"\s+".join(re.escape(w) for w in cand)
+        rx = re.compile(pattern)
+        for i, ln in enumerate(lines):
+            if "...." in ln or _toc_link(lines, i):
+                continue
+            if rx.search(ln.strip()):
+                if ln.strip() == target:
+                    return pattern
+                break
+    return None
+
+
+def _section_headings(cfg):
+    entries = cfg.get("section_headings") if isinstance(cfg, dict) else None
+    if entries is None:
+        return []
+    return entries if isinstance(entries, list) else [entries]
+
+
+def section_heading_problems(cfg, text):
+    """One problem per `section_headings` entry that code cannot turn into a
+    pattern. Messages name the id only: the line is draft text."""
+    problems = []
+    for n, e in enumerate(_section_headings(cfg), 1):
+        if not (isinstance(e, dict) and e.get("line") and e.get("id") is not None
+                and isinstance(e["line"], str)):
+            problems.append(f"section_headings entry {n}: give both `line` and `id`, "
+                            "as {line: <a line from the attached heading list>, id: \"4.1\"}")
+        elif build_heading_pattern(e["line"], text) is None:
+            problems.append(f"section_headings entry for id {str(e['id'])!r}: no pattern "
+                            "finds that line first; pick a line from the attached "
+                            "heading list")
+    return problems
+
+
+def draft_for_reply(child, whole_text, fallback_marker):
+    """The draft text cut at the stop marker of the reply's merged config, or at
+    `fallback_marker` (the old config's) when the reply cannot be merged."""
+    try:
+        marker = config_loader.resolve_extends(child).get("stop_marker")
+    except (config_loader.ConfigError, AttributeError, TypeError):
+        marker = fallback_marker
+    return cut_at_stop_marker(whole_text, marker)
+
+
+def revise_validator(old_child, whole_text, old_marker):
+    """The `validate` function for --revise: only mapping keys may change, and
+    every `section_headings` line must yield a pattern in the text the reply
+    will be scored on."""
+    def check(parsed):
+        return (non_mapping_changes(old_child, parsed)
+                + section_heading_problems(
+                    parsed, draft_for_reply(parsed, whole_text, old_marker)))
+    return check
+
+
+def _top_block(lines, key):
+    """(start, end) of top-level `key`'s lines, trailing blank lines left out,
+    or None."""
+    rx = re.compile(rf"^{re.escape(key)}\s*:")
+    start = next((i for i, ln in enumerate(lines) if rx.match(ln)), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip()
+                                or lines[end][0] in " \t-"):
+        end += 1
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    return start, end
+
+
+def _pattern_line(item, indent="  "):
+    if isinstance(item, dict) and set(item) == {"pattern", "id"}:
+        pat = str(item["pattern"]).replace("'", "''")
+        sid = str(item["id"]).replace("\\", "\\\\").replace('"', '\\"')
+        return f"{indent}- {{pattern: '{pat}', id: \"{sid}\"}}\n"
+    flow = yaml.safe_dump(item, default_flow_style=True, width=10**9,
+                          allow_unicode=True).strip()
+    return f"{indent}- {flow}\n"
+
+
+def apply_section_headings(config_text, text):
+    """`config_text` with its `section_headings` turned into `heading_patterns`
+    entries. Edits the text rather than re-dumping the YAML, so comments survive;
+    a config without `section_headings` comes back unchanged."""
+    cfg = yaml.safe_load(config_text)
+    if not isinstance(cfg, dict) or "section_headings" not in cfg:
+        return config_text
+    new = []
+    for e in _section_headings(cfg):
+        if isinstance(e, dict) and isinstance(e.get("line"), str) and e.get("id") is not None:
+            pattern = build_heading_pattern(e["line"], text)
+            if pattern:
+                new.append({"pattern": pattern, "id": str(e["id"])})
+    lines = config_text.splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    start, end = _top_block(lines, "section_headings")
+    del lines[start:end]
+    insert_at = start
+    block = _top_block(lines, "heading_patterns")
+    if block:
+        hs, he = block
+        head_value = lines[hs].split(":", 1)[1].split("#", 1)[0].strip()
+        items = [ln for ln in lines[hs + 1:he] if ln.lstrip().startswith("-")]
+        if not head_value and items:
+            indent = items[0][:len(items[0]) - len(items[0].lstrip())]
+            lines[he:he] = [_pattern_line(h, indent) for h in new]
+            return "".join(lines)
+        old = cfg.get("heading_patterns") or []
+        lines[hs:he] = ["heading_patterns:\n"] + [_pattern_line(h) for h in old + new]
+        return "".join(lines)
+    if new:
+        lines[insert_at:insert_at] = (["heading_patterns:\n"]
+                                      + [_pattern_line(h) for h in new])
+    return "".join(lines)
 
 # ── reply handling ──────────────────────────────────────────────────
 _FENCE = re.compile(r"```ya?ml[ \t]*\n(.*?)```", re.S | re.I)
@@ -1067,7 +1218,8 @@ def main():
         merged_text = None
         if isinstance(old_child, dict) and old_child.get("extends"):
             merged_text = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
-        revise_check = lambda parsed: non_mapping_changes(old_child, parsed)
+        whole_text = extract_text(proposal)
+        revise_check = revise_validator(old_child, whole_text, cfg.get("stop_marker"))
         errors, _ = check_config(cfg)
         if errors:
             sys.exit(f"{out} has problems to fix by hand first:\n- " + "\n- ".join(errors))
@@ -1133,6 +1285,13 @@ def main():
             sys.exit(f"{e.args[0]}\nThe last reply is in {raw}.")
         sys.exit(str(e))
 
+    if revising:
+        try:
+            reply_child = yaml.safe_load(text)
+        except yaml.YAMLError:
+            reply_child = None
+        text = apply_section_headings(
+            text, draft_for_reply(reply_child, whole_text, cfg.get("stop_marker")))
     if proposal:
         text, cap_note = fit_cap(text, proposal)
         if cap_note:
