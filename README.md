@@ -137,8 +137,8 @@ The combined report has:
    beside a name marks a criterion that rests mostly on attachments the engine
    does not read, so its score reflects only what the narrative says about them.
    "(N of M sections unparsed: MODEL)" means that model's reply for some of a
-   criterion's sections could not be read; its score is the mean of the sections
-   that were read.
+   criterion's sections could not be read; its score is the weighted mean of the
+   sections that were read.
 4. Priority gaps: criteria where both models took off points, ranked by points lost,
    with each model's reasons.
 5. Strengths: criteria where both models gave at least 80% of the points.
