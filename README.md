@@ -178,14 +178,20 @@ Ollama model instead.
    whose quote is not found, or whose points do not appear in it, is marked
    `trace: unverified` and `run_review.sh` will not submit the config until you
    have checked it.
-2. Check the rubric by hand. With a base, read only the `check:` lines and the notes'
-   table of changed criteria, "Trace check failures" and "Weights we chose" (the
-   weights the model picked because the solicitation gave no points). The model's notes are in
-   `configs/<short-name>.notes.md`, with a table tracing each criterion and point
-   value to the solicitation. Compare them against the solicitation itself. Models
-   sometimes miscopy a point value or add a criterion the solicitation does not
-   have, and no later step catches either. Also read any `check:` lines the script
-   printed, such as point totals that do not add up.
+2. Check the rubric by hand. The model's notes are in
+   `configs/<short-name>.notes.md`.
+   - With a base, read the `check:` lines the script printed and the notes' table
+     of changed criteria, "Trace check failures" and "Weights we chose" (the
+     weights the model picked because the solicitation gave no points). Check each
+     against the solicitation.
+   - Without a base, check the notes' full table of criteria and point values
+     against the solicitation, and read the `check:` lines, such as point totals
+     that do not add up.
+
+   Models sometimes miscopy a point value or add a criterion the solicitation does
+   not have. The trace check catches a quote that is not in the solicitation and a
+   published point value that is missing from its quote. It does not catch a
+   criterion attached to the wrong quote.
 3. Fix the section mapping. In the dry run, every criterion should show
    `found: yes` with a plausible word count, and none should be flagged
    `⚠ TRUNCATED`. If any is wrong, run

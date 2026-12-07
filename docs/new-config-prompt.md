@@ -156,7 +156,8 @@ a `name`, and it holds only what differs from the base. Rules:
    not list are kept.
 3. **Omit a base criterion** that this solicitation does not score with
    `criteria_drop`, a list of `{id, source}` entries. If no passage supports the
-   omission, use `{id, drop_reason}` and say why.
+   omission, use `{id, drop_reason}`, and name in the reason the separate document
+   that the solicitation says scores it.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
    with the usual keys (`section`, `name`, `max`, `look_for`, `group`).
 5. **Quote your source.** Every criterion you write, and every override that changes
@@ -181,7 +182,7 @@ name: "Example program, 2027"
 criteria_override:
   broader_impacts:
     max: 40
-    source: "Broader Impacts will be weighted at forty percent of the total panel score for this program"
+    source: "Broader Impacts will be weighted at 40 percent of the total panel score for this program, as stated here"
     points_basis: published
 criteria_drop:
   - id: project_management

@@ -312,10 +312,6 @@ class TestMergedChecks(unittest.TestCase):
         self.assertEqual(cl.unverified_criteria({}), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 SOL = ("Reviewers score the Approach criterion out of 30 points, judging whether "
        "the aims are clear and the plan is feasible and coherent. "
        "Applicants must describe the community partners and the role each will play.")
@@ -458,3 +454,40 @@ class TestTraceInAsk(unittest.TestCase):
         self.assertEqual(len(prompts), 2)
         self.assertIn("aims", prompts[1])
         self.assertNotIn("nope", text)
+
+
+class TestPromptExampleAndFallback(unittest.TestCase):
+    def test_example_child_passes_its_own_trace(self):
+        import re
+        import trace_check as tc
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        block = re.search(r"```yaml\n(extends: agencies/nsf.yaml.*?)```", extend, re.S)
+        child = yaml.safe_load(block.group(1))
+        passage = " ".join(
+            [child["criteria_override"]["broader_impacts"]["source"],
+             child["criteria"][0]["source"]])
+        res = tc.check_trace(child, passage)
+        self.assertEqual(res.errors, [])
+
+    def test_flow_style_failure_is_marked_by_fallback(self):
+        flow = ('name: T\nmodels: [a, b]\ncriteria:\n'
+                f'  - {{section: "1", name: Approach, max: 30, look_for: x, '
+                f'source: "{BAD_SRC}", points_basis: published}}\n')
+        chat = scripted([f"```yaml\n{flow}```", f"```yaml\n{flow}```"])
+        text, notes, _, trace = dc.ask_for_config(
+            chat, "m", "PROMPT", solicitation_text=SOL)
+        cfg = yaml.safe_load(text)
+        self.assertEqual(cfg["criteria"][0]["trace"], "unverified")
+        self.assertTrue(text.startswith("# Comments"))
+        self.assertEqual(cl.unverified_criteria(cl.resolve_extends(cfg)),
+                         ["Approach"])
+
+    def test_detect_reason_was_were(self):
+        one = [{"base": "a", "propose": "x", "confirm": "zzz", "label": "A"}]
+        self.assertIn("A matched the start but was not", dc.detect_sponsor("x", one)[1])
+        two = one + [{"base": "b", "propose": "x", "confirm": "yyy", "label": "B"}]
+        self.assertIn("were not", dc.detect_sponsor("x", two)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -97,7 +97,8 @@ def detect_sponsor(text, sponsors=None):
     passed = [r for r in proposed if re.search(r["confirm"], text, re.I)]
     if not passed:
         names = ", ".join(r["label"] for r in proposed)
-        return None, f"{names} matched the start but was not confirmed in the text"
+        verb = "was" if len(proposed) == 1 else "were"
+        return None, f"{names} matched the start but {verb} not confirmed in the text"
     if len(passed) > 1:
         names = ", ".join(r["label"] for r in passed)
         return None, f"more than one sponsor matched: {names}"
@@ -361,6 +362,34 @@ def _check(cfg, base):
     return errors, warnings
 
 
+def mark_failures(text, trace):
+    """`text` with the failed trace checks marked `trace: unverified`.
+
+    Edits the text in place so comments survive. When that cannot be done (for
+    example flow-style criteria), marks the parsed config and dumps it again, which
+    drops the comments, and says so in a comment on the first line."""
+    try:
+        return trace_check.mark_unverified(
+            text, trace.unverified, trace.unverified_overrides, trace.unverified_drops)
+    except ValueError:
+        pass
+    child = yaml.safe_load(text)
+    for c in child.get("criteria") or []:
+        if isinstance(c, dict) and c.get("name") in trace.unverified:
+            c["trace"] = "unverified"
+    for oid, fields in (child.get("criteria_override") or {}).items():
+        if str(oid) in {str(o) for o in trace.unverified_overrides} \
+                and isinstance(fields, dict):
+            fields["trace"] = "unverified"
+    if trace.unverified_drops:
+        have = [str(x) for x in child.get("unverified_drops") or []]
+        child["unverified_drops"] = list(dict.fromkeys(
+            have + [str(d) for d in trace.unverified_drops]))
+    body = yaml.safe_dump(child, sort_keys=False, allow_unicode=True)
+    return ("# Comments in the model's reply were lost when the failed checks "
+            "were marked.\n" + body)
+
+
 def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=None):
     """Call the model until it returns a config with no errors.
 
@@ -407,9 +436,7 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
         _, text, notes, warnings, trace = usable
         if trace and (trace.unverified or trace.unverified_overrides
                       or trace.unverified_drops):
-            text = trace_check.mark_unverified(
-                text, trace.unverified, trace.unverified_overrides,
-                trace.unverified_drops)
+            text = mark_failures(text, trace)
         return text, notes, warnings, trace
     raise DraftError(f"No usable config after {MAX_ATTEMPTS} attempts. "
                      f"Last problems: {'; '.join(problems)}", reply)
