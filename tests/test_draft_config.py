@@ -226,10 +226,6 @@ class TestProviderCfg(unittest.TestCase):
                          ("uva", "Kimi K2.5"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestMergedChecks(unittest.TestCase):
     def test_duplicate_criterion_names_is_error(self):
         cfg = good()
@@ -307,3 +303,7 @@ class TestMergedChecks(unittest.TestCase):
                             {"name": "D", "trace": "unverified"}]}
         self.assertEqual(cl.unverified_criteria(cfg), ["A", "D"])
         self.assertEqual(cl.unverified_criteria({}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

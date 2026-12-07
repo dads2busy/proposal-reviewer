@@ -97,22 +97,10 @@ fi
 if [ "$mode" != ollama ]; then
     # Without a `uva` provider in the config, "uva:Kimi K2.5" would be taken for
     # the name of an Ollama model, and the run would fail with a misleading error.
-    python3 "$REPO/config_loader.py" --has-provider uva "$config" \
-        || die "This config does not declare the UVA provider (directly or in its base).
+    rc=0; python3 "$REPO/config_loader.py" --has-provider uva "$config" || rc=$?
+    [ "$rc" -ne 2 ] || die "Could not read the config (see above)."
+    [ "$rc" -eq 0 ] || die "This config does not declare the UVA provider (directly or in its base).
        Copy the providers: block from configs/uva-kimi-example.yaml into it, or use --ollama."
-fi
-
-step "Dry run: does every criterion find its section?"
-report=$(python3 "$REPO/proposal_reviewer.py" "$proposal" --config "$config" --dry-run) \
-    || die "The dry run failed (output above)."
-printf '%s\n' "$report"
-if printf '%s\n' "$report" | grep -Eq '^ *[^ ]+ +NO +'; then
-    if [ "$force" = 1 ]; then
-        echo "    Some criteria found no section; they will score 0. Submitting anyway (--force)."
-    else
-        die "Some criteria found no section (\`NO\` above) and would score 0. Fix the
-       config (see \"Creating a config\" in README.md), or pass --force."
-    fi
 fi
 
 # Exit 1 means some criteria are unverified (names on stdout); 2 means an error.

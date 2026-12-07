@@ -166,19 +166,7 @@ def merged_from_text(text):
     """Parse config YAML and, if it has `extends`, merge it onto its base.
 
     Raises yaml.YAMLError or config_loader.ConfigError."""
-    cfg = yaml.safe_load(text)
-    ext = cfg.get("extends") if isinstance(cfg, dict) else None
-    if not ext:
-        return cfg
-    base_path = config_loader.CONFIGS_DIR / ext
-    if not base_path.is_file():
-        raise config_loader.ConfigError(
-            f"base config not found: {base_path} (extends: {ext})")
-    base = config_loader.load_raw(base_path)
-    if base.get("extends"):
-        raise config_loader.ConfigError(
-            f"base config {ext} has its own extends; only one level is supported")
-    return config_loader.merge_configs(base, cfg)
+    return config_loader.resolve_extends(yaml.safe_load(text))
 
 
 def _walk_keys(node):

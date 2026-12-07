@@ -25,9 +25,9 @@ def load_raw(path):
     return data if data is not None else {}
 
 
-def load_config(path):
-    child = load_raw(path)
-    ext = child.get("extends")
+def resolve_extends(child):
+    """The child merged onto its base, or the child itself if it has no `extends`."""
+    ext = child.get("extends") if isinstance(child, dict) else None
     if not ext:
         return child
     base_path = CONFIGS_DIR / ext
@@ -38,6 +38,10 @@ def load_config(path):
         raise ConfigError(f"base config {ext} has its own extends; "
                           "only one level is supported")
     return merge_configs(base, child)
+
+
+def load_config(path):
+    return resolve_extends(load_raw(path))
 
 
 def _base_criteria(base):
