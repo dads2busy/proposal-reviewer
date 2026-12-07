@@ -771,5 +771,21 @@ class TestReviseKeepsContextMarks(unittest.TestCase):
         self.assertEqual(dc.non_mapping_changes({"name": "C"}, old), [])
 
 
+
+class TestRankingRule(unittest.TestCase):
+    def test_both_prompts_tie_chosen_weights_to_the_ranking(self):
+        draft, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        for prompt in (draft, extend):
+            self.assertIn("never gets more points than one ranked higher",
+                          " ".join(prompt.split()))
+
+    def test_doe_base_lists_its_standard_appendices(self):
+        cfg = yaml.safe_load(
+            (cl.CONFIGS_DIR / "agencies" / "doe-science.yaml").read_text())
+        self.assertIn("Data Management and Sharing Plan", cfg["required_elements"])
+        self.assertNotIn("Transparency of Foreign Connections",
+                         cfg["required_elements"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,11 @@
 # questions the FOAs give to merit reviewers. Read subtotals as relative emphasis. A
 # solicitation that publishes weights overrides ours with `criteria_override`.
 #
+# A solicitation criterion described as "of equal significance to the fourth
+# criterion" (the budget, which this base does not score) ranks below the third,
+# so it gets fewer points than the third criterion's subtotal of 25. Add it
+# without changing the base weights; total_points rises by its points.
+#
 # OMITTED CRITERIA (scored from documents this engine does not read):
 # - "Reasonableness and Appropriateness of the Proposed Budget" (605.10(d)(4)) is
 #   scored from the budget and budget justification, a separate volume. A solicitation
@@ -88,6 +93,18 @@ providers:
     api_key_env: UVARC_GenAI_API
 
 stop_marker: "# Appendix 1"
+
+# Appendices 1 to 4 of the Project Narrative are required of every research
+# application (DE-FOA-0003600, Section IV; DE-FOA-0003602 uses the same list).
+# The Data Management and Sharing Plan is waived only for conference requests,
+# which this base does not cover. Appendix 6, Transparency of Foreign
+# Connections, exempts national laboratories and domestic government entities,
+# so it is not listed; Appendices 5 and 7 are optional.
+required_elements:
+  - "Bibliography & References Cited"
+  - "Facilities & Other Resources"
+  - "Equipment"
+  - "Data Management and Sharing Plan"
 
 max_section_chars: 64000
 num_ctx: 32768

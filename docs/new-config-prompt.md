@@ -56,7 +56,9 @@ Rules:
 1. **Take the rubric from the solicitation only.** Every criterion, `max` value and
    subtotal must trace to the solicitation's evaluation section. Do not invent
    criteria. If the solicitation lists criteria without points, choose weights that
-   follow its stated order of importance, and explain them in a YAML comment, as
+   follow its stated order of importance (a criterion ranked lower never gets more
+   points than one ranked higher; one described as equal to another gets the same
+   points), and explain them in a YAML comment, as
    `arpa-h-igor.yaml` does.
 2. **Leave out criteria scored from a separate document**, such as a budget or cost
    volume, and add a comment saying which were omitted and why.
@@ -231,7 +233,13 @@ a `name`, and it holds only what differs from the base. Rules:
    as `says`, copied from `rfa_context`, with `source`, a quote of 8 to 60 words
    copied word for word from the passage it rests on. Make each statement no
    broader than its quote: if the quote is about one topic area, say so.
-10. **Keep the totals right.** The base's `total_points` and `section_totals` carry
+10. **Follow the solicitation's ranking.** When you choose a weight
+   (`points_basis: ours`) and the solicitation ranks its criteria, for example
+   "listed in descending order of importance", a criterion ranked lower never
+   gets more points than one ranked higher. A criterion the solicitation
+   describes as equal in significance to another gets the same points as that
+   criterion has, or would have if the base scored it.
+11. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
    `section_totals`, repeat the entry of every base group, with its new total, and
