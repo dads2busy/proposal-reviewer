@@ -25,7 +25,7 @@ MIN_WORDS, MAX_WORDS = 8, 60
 # sentence ("Applications must not include preliminary data.") is safe to accept.
 MIN_CONTEXT_WORDS = 5
 BASES = ("published", "split", "ours")
-MAPPING_KEYS = {"section", "group"}
+MAPPING_KEYS = {"section", "sections", "group"}
 
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
                          "–": "-", "—": "-", "−": "-"})

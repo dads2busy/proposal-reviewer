@@ -44,8 +44,49 @@ def resolve_extends(child):
     return merge_configs(base, child)
 
 
+def section_errors(crit, label):
+    """Problems with how a criterion maps to proposal sections; empty when valid."""
+    has_one, has_many = "section" in crit, "sections" in crit
+    if has_one and has_many:
+        return [f"{label}: give `section` or `sections`, not both."]
+    if not has_many:
+        return []
+    secs = crit["sections"]
+    if isinstance(secs, dict):
+        ids, weights = list(secs), list(secs.values())
+    elif isinstance(secs, list):
+        ids, weights = list(secs), []
+    else:
+        return [f"{label}: `sections` must be a list of ids or a mapping of "
+                f"id to weight, not {secs!r}."]
+    if not ids:
+        return [f"{label}: `sections` is empty."]
+    errors = []
+    ids = [str(i) for i in ids]
+    if any(i in ("*", "all") for i in ids):
+        errors.append(f"{label}: `sections` cannot include \"*\"; "
+                      "use `section: \"*\"` for the whole document.")
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        errors.append(f"{label}: `sections` repeats {', '.join(dupes)}.")
+    for i, w in zip(ids, weights):
+        if isinstance(w, bool) or not isinstance(w, (int, float)) or w <= 0:
+            errors.append(f"{label}: weight for section {i} must be a positive "
+                          f"number, not {w!r}.")
+    if len(ids) > 1 and not crit.get("group"):
+        errors.append(f"{label}: a criterion with several `sections` needs a `group`.")
+    return errors
+
+
 def load_config(path):
-    return resolve_extends(load_raw(path))
+    cfg = resolve_extends(load_raw(path))
+    errors = []
+    for c in cfg.get("criteria") or []:
+        if isinstance(c, dict):
+            errors += section_errors(c, c.get("name") or c.get("id") or "(unnamed)")
+    if errors:
+        raise ConfigError("\n".join(errors))
+    return cfg
 
 
 def _base_criteria(base):
@@ -116,7 +157,12 @@ def merge_configs(base, child):
     for c in crits:
         if c["id"] in drops:
             continue
-        c.update(copy.deepcopy(overrides.get(c["id"]) or {}))
+        ov = copy.deepcopy(overrides.get(c["id"]) or {})
+        if "sections" in ov:
+            c.pop("section", None)
+        if "section" in ov:
+            c.pop("sections", None)
+        c.update(ov)
         merged.append(c)
     merged += copy.deepcopy(child.get("criteria") or [])
     if merged or "criteria" in base or "criteria" in child:

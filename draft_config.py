@@ -615,9 +615,12 @@ def _check(cfg, base):
         if basis is not None and basis not in POINTS_BASES:
             errors.append(f"{label}: `points_basis` must be one of "
                           f"{', '.join(POINTS_BASES)}, not {basis!r}.")
-        for key in ("section", "name", "max", "look_for"):
+        for key in ("name", "max", "look_for"):
             if c.get(key) in (None, ""):
                 errors.append(f"{label}: missing `{key}`.")
+        if c.get("section") in (None, "") and c.get("sections") in (None, "", [], {}):
+            errors.append(f"{label}: missing `section` or `sections`.")
+        errors += config_loader.section_errors(c, label)
         mx = c.get("max")
         if mx is not None and (isinstance(mx, bool) or not isinstance(mx, (int, float))
                                or mx <= 0):

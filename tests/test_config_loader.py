@@ -76,6 +76,35 @@ class LoaderTest(unittest.TestCase):
         for k in ("criteria_drop", "criteria_override", "heading_patterns_replace"):
             self.assertNotIn(k, cfg)
 
+    def test_override_sections_replaces_base_star(self):
+        base = {"name": "B", "criteria": [
+            {"id": "b.x", "section": "*", "group": "G", "name": "X", "max": 5,
+             "look_for": "l"}]}
+        merged = cl.merge_configs(base, {
+            "name": "C", "criteria_override": {"b.x": {"sections": ["2", "3"]}}})
+        c = next(c for c in merged["criteria"] if c["id"] == "b.x")
+        self.assertNotIn("section", c)
+        self.assertEqual(c["sections"], ["2", "3"])
+
+    def test_override_section_replaces_base_sections(self):
+        base = {"name": "B", "criteria": [
+            {"id": "b.x", "sections": ["2", "3"], "group": "G", "name": "X",
+             "max": 5, "look_for": "l"}]}
+        merged = cl.merge_configs(base, {
+            "name": "C", "criteria_override": {"b.x": {"section": "4"}}})
+        c = next(c for c in merged["criteria"] if c["id"] == "b.x")
+        self.assertNotIn("sections", c)
+        self.assertEqual(c["section"], "4")
+
+    def test_load_config_rejects_bad_sections(self):
+        p = self.write(self.root / "bad.yaml",
+                       "name: Bad\ncriteria:\n"
+                       "  - {id: z, name: Zed, sections: ['1', '1'], group: G, "
+                       "max: 3, look_for: l}\n")
+        with self.assertRaises(cl.ConfigError) as cm:
+            cl.load_config(p)
+        self.assertIn("Zed", str(cm.exception))
+
     def test_unverified_reports_override_and_drop(self):
         from trace_check import mark_unverified
         text = ("extends: agencies/base.yaml\n"

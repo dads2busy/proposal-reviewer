@@ -220,10 +220,20 @@ def get_body(sections, full_text, sid):
 
 
 # ── grouping for section subtotals ──────────────────────────────────
+def criterion_sections(crit):
+    """The (section id, weight) pairs a criterion reads, in config order."""
+    secs = crit.get("sections")
+    if isinstance(secs, dict):
+        return [(str(k), float(v)) for k, v in secs.items()]
+    if secs:
+        return [(str(s), 1.0) for s in secs]
+    return [(str(crit.get("section", "")), 1.0)]
+
+
 def resolve_group(crit, section_groups):
     if crit.get("group"):
         return crit["group"]
-    sid = str(crit.get("section", ""))
+    sid = criterion_sections(crit)[0][0]
     best = None
     for prefix, grp in (section_groups or {}).items():
         if sid == prefix or sid.startswith(prefix + "."):
