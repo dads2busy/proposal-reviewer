@@ -33,9 +33,9 @@
 # program (the office-wide template has four sections, IGoR's Appendix C.1 nine, AIR's
 # eleven, lettered), and each criterion spans several of its sections. So the
 # criteria here read the whole document (`section: "*"`). On a real proposal that
-# truncates; `draft_config.py --revise` replaces each with section-mapped parts in the
-# solicitation config, keeping this file's quote, group and points. Give it the
-# program's proposal template (usually Appendix C.1) when drafting.
+# truncates, so the solicitation config maps each criterion with a
+# `criteria_override` that sets `sections`. Give `draft_config.py` the program's
+# proposal template (usually Appendix C.1) when drafting.
 #
 # Reviewed by: (not yet reviewed)
 

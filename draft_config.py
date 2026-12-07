@@ -622,6 +622,9 @@ def _check(cfg, base):
         if c.get("section") in (None, "") and c.get("sections") in (None, "", [], {}):
             errors.append(f"{label}: missing `section` or `sections`.")
         errors += config_loader.section_errors(c, label)
+        if "attachment_based" in c and not isinstance(c["attachment_based"], bool):
+            errors.append(f"{label}: `attachment_based` must be true or false, "
+                          f"not {c['attachment_based']!r}.")
         mx = c.get("max")
         if mx is not None and (isinstance(mx, bool) or not isinstance(mx, (int, float))
                                or mx <= 0):

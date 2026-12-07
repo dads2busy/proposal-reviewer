@@ -692,7 +692,8 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     L += ["| Criterion | Max | " + A + " | " + B + " |", "|---|---|---|---|"]
     for crit, x, y in zip(cfg["criteria"], ra, rb):
         flag = " ★" if abs(x["awarded"] - y["awarded"]) >= 2 else ""
-        L.append(f"| {crit['name']}{flag} | {crit['max']} | {x['awarded']} | {y['awarded']} |")
+        att = " (attachment-based)" if crit.get("attachment_based") else ""
+        L.append(f"| {crit['name']}{att}{flag} | {crit['max']} | {x['awarded']} | {y['awarded']} |")
 
     gaps = []
     for crit, x, y in zip(cfg["criteria"], ra, rb):

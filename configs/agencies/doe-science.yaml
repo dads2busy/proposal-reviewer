@@ -68,8 +68,9 @@
 # Proposed Research and Methods. Timetable of Activities is a heading in several
 # program-specific instructions and the FOAs ask for a timeline of major activities, so
 # it is mapped as well and ends the methods text. The personnel and resources criteria
-# read the whole document (`section: "*"`), as do innovation and likelihood of results,
-# which draw on the entire narrative.
+# read the methods and timetable sections and are flagged attachment-based, because the
+# engine cannot see the biosketches or the facilities documents. Innovation and
+# likelihood of results read the background, objectives and methods sections.
 #
 # DEFAULT INPUT. A 15-page narrative is roughly 50k characters, so the section cap and
 # context window are raised from the defaults, as in the NSF and NIH bases. The
@@ -142,7 +143,7 @@ section_totals:
 criteria:
   # 10 CFR 605.10(d)(1): scientific and/or technical merit
   - id: doe.merit-innovation
-    section: "*"
+    sections: ["doe.background", "doe.objectives", "doe.methods"]
     group: "Scientific and/or technical merit"
     name: "Merit: scientific innovation and comparison with other efforts"
     max: 15
@@ -167,7 +168,7 @@ criteria:
       research that demonstrates sufficient knowledge of the state of the science.
 
   - id: doe.merit-likelihood
-    section: "*"
+    sections: ["doe.background", "doe.objectives", "doe.methods"]
     group: "Scientific and/or technical merit"
     name: "Merit: likelihood of achieving valuable results"
     max: 10
@@ -222,7 +223,8 @@ criteria:
 
   # 10 CFR 605.10(d)(3): competency of personnel and adequacy of resources
   - id: doe.personnel
-    section: "*"
+    sections: ["doe.methods", "doe.timetable"]
+    attachment_based: true
     group: "Competency of personnel and adequacy of resources"
     name: "Personnel: qualifications and assigned responsibilities"
     max: 15
@@ -236,7 +238,8 @@ criteria:
       sketches are not shown, so judge only what the narrative states.
 
   - id: doe.resources
-    section: "*"
+    sections: ["doe.methods", "doe.timetable"]
+    attachment_based: true
     group: "Competency of personnel and adequacy of resources"
     name: "Resources: environment, facilities and unique capabilities"
     max: 10

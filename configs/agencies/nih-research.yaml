@@ -47,8 +47,9 @@
 # The Research Strategy starts each section with the heading Significance,
 # Innovation or Approach (G.400), so each is mapped by a heading pattern, with an
 # optional "A.", "1." or similar prefix. Subheadings under Approach (preliminary
-# data, aims, alternatives) fold into it. The Factor 3 criteria read the whole
-# document (`section: "*"`).
+# data, aims, alternatives) fold into it. The Factor 3 criteria read the Approach
+# section, because the engine cannot see the biosketches or the facilities
+# document; their scores are flagged attachment-based.
 #
 # SPECIFIC AIMS is a separate one-page attachment, not part of the Research
 # Strategy. If the review input includes it under a "Specific Aims" heading it is
@@ -226,7 +227,8 @@ criteria:
   # overall impact score ("Reviewers will consider Factors 1, 2 and 3"). It
   # applies to every application under the framework; do not drop it.
   - id: nih.investigators
-    section: "*"
+    sections: ["nih.approach"]
+    attachment_based: true
     group: "Factor 3: Expertise and Resources"
     name: "Expertise: investigator(s) for the proposed work"
     max: 5
@@ -240,7 +242,8 @@ criteria:
       sketches are not shown, so judge only what the narrative states.
 
   - id: nih.environment
-    section: "*"
+    sections: ["nih.approach"]
+    attachment_based: true
     group: "Factor 3: Expertise and Resources"
     name: "Resources: institutional environment"
     max: 5

@@ -10,6 +10,7 @@ import yaml
 
 import config_loader as cl
 import draft_config as dc
+import proposal_reviewer as pr
 
 NSF_CONFIRM = ("All NSF proposals are evaluated through use of the two National "
                "Science Board approved merit review criteria.")
@@ -370,7 +371,8 @@ class TestNih(unittest.TestCase):
         cfg = load_base("nih")
         ids = {h["id"] for h in cfg["heading_patterns"]}
         for c in cfg["criteria"]:
-            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
+            for sid, _w in pr.criterion_sections(c):
+                self.assertTrue(sid == "*" or sid in ids, c["id"])
 
     def test_nih_heading_patterns(self):
         import re
@@ -401,12 +403,13 @@ class TestNih(unittest.TestCase):
                 "nih.innovation": ("Novel text", "Design text"),
                 "nih.approach": ("Design text", "Gap text")}
         seen = set()
-        for c in cfg["criteria"]:
-            if c["section"] == "*":
+        for c, sid in [(c, sid) for c in cfg["criteria"]
+                       for sid, _w in pr.criterion_sections(c)]:
+            if sid == "*" or sid not in want:
                 continue
-            seen.add(c["section"])
-            body, _ = pr.get_body(sections, md, c["section"])
-            inside, outside = want[c["section"]]
+            seen.add(sid)
+            body, _ = pr.get_body(sections, md, sid)
+            inside, outside = want[sid]
             self.assertIn(inside, body, c["id"])
             self.assertNotIn(outside, body, c["id"])
             self.assertNotIn("Aims text", body, c["id"])
@@ -445,7 +448,8 @@ class TestDoe(unittest.TestCase):
         cfg = load_base("doe")
         ids = {h["id"] for h in cfg["heading_patterns"]}
         for c in cfg["criteria"]:
-            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
+            for sid, _w in pr.criterion_sections(c):
+                self.assertTrue(sid == "*" or sid in ids, c["id"])
 
     def test_doe_heading_patterns(self):
         import re
@@ -478,12 +482,13 @@ class TestDoe(unittest.TestCase):
         want = {"doe.background": ("Literature text", "Design text"),
                 "doe.methods": ("Design text", "Literature text")}
         seen = set()
-        for c in cfg["criteria"]:
-            if c["section"] == "*":
+        for c, sid in [(c, sid) for c in cfg["criteria"]
+                       for sid, _w in pr.criterion_sections(c)]:
+            if sid == "*" or sid not in want:
                 continue
-            seen.add(c["section"])
-            body, _ = pr.get_body(sections, md, c["section"])
-            inside, outside = want[c["section"]]
+            seen.add(sid)
+            body, _ = pr.get_body(sections, md, sid)
+            inside, outside = want[sid]
             self.assertIn(inside, body, c["id"])
             self.assertNotIn(outside, body, c["id"])
             self.assertNotIn("Schedule text", body, c["id"])
@@ -762,3 +767,32 @@ class TestRwjf(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAttachmentMappings(unittest.TestCase):
+    def _crits(self, path):
+        raw = cl.load_raw(cl.CONFIGS_DIR / path)
+        return {c["id"]: c for c in raw["criteria"]}
+
+    def test_nih_factor3_mapped(self):
+        crits = self._crits("agencies/nih-research.yaml")
+        for cid in ("nih.investigators", "nih.environment"):
+            self.assertEqual(crits[cid]["sections"], ["nih.approach"])
+            self.assertIs(crits[cid]["attachment_based"], True)
+            self.assertNotIn("section", crits[cid])
+        self.assertFalse([c for c in crits.values() if c.get("section") == "*"])
+
+    def test_doe_attachment_criteria_mapped(self):
+        crits = self._crits("agencies/doe-science.yaml")
+        for cid in ("doe.personnel", "doe.resources"):
+            self.assertEqual(crits[cid]["sections"], ["doe.methods", "doe.timetable"])
+            self.assertIs(crits[cid]["attachment_based"], True)
+        for cid in ("doe.merit-innovation", "doe.merit-likelihood"):
+            self.assertEqual(crits[cid]["sections"],
+                             ["doe.background", "doe.objectives", "doe.methods"])
+        self.assertFalse([c for c in crits.values() if c.get("section") == "*"])
+        self.assertFalse([c for c in crits.values() if "sections" in c and not c.get("group")])
+
+    def test_arpa_h_keeps_whole_document(self):
+        crits = self._crits("agencies/arpa-h.yaml")
+        self.assertTrue(all(c.get("section") == "*" for c in crits.values()))

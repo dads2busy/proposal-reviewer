@@ -271,3 +271,30 @@ class TestDryRunListedSections(unittest.TestCase):
         self.assertNotIn("4.1", unread[0])
         self.assertNotIn("4.2", unread[0])
         self.assertIn("'1'", unread[0])
+
+
+class TestAttachmentBased(unittest.TestCase):
+    def _md(self, flag):
+        crit = {"section": "1.1", "name": "Background", "max": 5,
+                "look_for": "x", "group": "G"}
+        if flag:
+            crit["attachment_based"] = True
+        cfg = {"name": "T", "total_points": 5, "criteria": [crit],
+               "section_groups": {"1": "G"}, "section_totals": {"G": 5}}
+        res = {"m1": [{"awarded": 1, "max": 5, "strengths": [], "gaps": ["g"]}],
+               "m2": [{"awarded": 1, "max": 5, "strengths": [], "gaps": ["g"]}]}
+        return pr.build_combined(cfg, ["m1", "m2"], res, 100.0, [], [])
+
+    def test_attachment_based_flag_in_combined(self):
+        self.assertIn("Background (attachment-based) |", self._md(True))
+        self.assertNotIn("attachment-based", self._md(False))
+
+    def test_check_rejects_non_boolean(self):
+        import draft_config as dc
+        crit = {"id": "x", "name": "N", "max": 5, "look_for": "l", "section": "1",
+                "group": "G", "attachment_based": "yes"}
+        errors, _ = dc._check({"criteria": [crit], "models": ["a", "b"]}, True)
+        self.assertTrue(any("attachment_based" in e for e in errors))
+        crit["attachment_based"] = True
+        errors, _ = dc._check({"criteria": [crit], "models": ["a", "b"]}, True)
+        self.assertFalse(any("attachment_based" in e for e in errors))
