@@ -98,7 +98,7 @@ Rules:
    and anything out of scope, in plain language. Every statement must come from
    the solicitation. Take it from the program description, eligibility and review
    sections. Under `rfa_context_sources`, give each statement of `rfa_context` as
-   `says`, copied from `rfa_context`, with `source`, a quote of 8 to 60 words
+   `says`, copied from `rfa_context`, with `source`, a quote of 5 to 60 words
    copied word for word from the passage it rests on. Make each statement no
    broader than its quote: if the quote is about one topic area, say so. Leave out funding conditions and award terms, such as policy
    restrictions on what an award may fund or post-award requirements, and list
@@ -242,7 +242,7 @@ a `name`, and it holds only what differs from the base. Rules:
    every criterion, and these are not review criteria. The script adds it after
    the base's sponsor framing. Write it even when the solicitation adds no
    criteria. Under `rfa_context_sources`, give each statement of `rfa_context`
-   as `says`, copied from `rfa_context`, with `source`, a quote of 8 to 60 words
+   as `says`, copied from `rfa_context`, with `source`, a quote of 5 to 60 words
    copied word for word from the passage it rests on. Make each statement no
    broader than its quote: if the quote is about one topic area, say so.
 10. **Follow the solicitation's ranking.** When you choose a weight
