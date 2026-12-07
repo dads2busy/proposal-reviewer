@@ -53,7 +53,8 @@ import providers
 import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
-                               dry_run, extract_text, parse_sections, resolve_group)
+                               cut_at_stop_marker, dry_run, extract_text,
+                               parse_sections, resolve_group)
 
 REPO = Path(__file__).resolve().parent
 PROMPT_DOC = REPO / "docs" / "new-config-prompt.md"
@@ -675,11 +676,12 @@ def read_solicitation(path, pages=None):
 def run_dry_run(cfg, proposal):
     """The text of `proposal_reviewer.py --dry-run` for this config and draft,
     plus the draft's full text (for heading_lines)."""
-    full_text = extract_text(proposal, cfg.get("stop_marker"))
+    whole_text = extract_text(proposal)
+    full_text = cut_at_stop_marker(whole_text, cfg.get("stop_marker"))
     sections = parse_sections(full_text, cfg.get("heading_patterns"))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        dry_run(cfg, sections, full_text)
+        dry_run(cfg, sections, full_text, keyword_text=whole_text)
     return buf.getvalue(), full_text
 
 

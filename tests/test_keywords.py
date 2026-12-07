@@ -32,5 +32,32 @@ class TestKeywordScan(unittest.TestCase):
         self.assertEqual(missing, [])
 
 
+
+class TestKeywordsSeeAppendices(unittest.TestCase):
+    """The stop marker trims scored text only; an attachment after it still counts."""
+    DOC = ("# 1. Narrative\nWe study cycle time.\n\n# Appendix 1\nBiosketch\n\n"
+           "# Appendix 4\nData Management and Sharing Plan\n")
+    CFG = {"stop_marker": "# Appendix 1",
+           "criteria": [{"section": "1", "name": "N", "max": 5, "look_for": "x"}],
+           "keywords": [{"pattern": "data management and sharing plan",
+                         "category": "Attachments"}]}
+
+    def test_cut_keeps_only_the_scored_text(self):
+        from proposal_reviewer import cut_at_stop_marker
+        cut = cut_at_stop_marker(self.DOC, "# Appendix 1")
+        self.assertNotIn("Data Management", cut)
+        self.assertEqual(cut_at_stop_marker(self.DOC, None), self.DOC)
+
+    def test_dry_run_scans_the_whole_document(self):
+        import tempfile
+        from draft_config import run_dry_run
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.md"
+            p.write_text(self.DOC)
+            report, scored = run_dry_run(self.CFG, p)
+        self.assertIn("Keyword coverage: 100%", report)
+        self.assertNotIn("Data Management", scored)
+
+
 if __name__ == "__main__":
     unittest.main()

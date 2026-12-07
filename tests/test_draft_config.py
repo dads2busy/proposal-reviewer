@@ -730,6 +730,7 @@ class TestDraftPromptRules(unittest.TestCase):
             flat = " ".join(prompt.split())
             self.assertIn("Leave out funding conditions and award terms", flat)
             self.assertIn("each funding condition or award term you left out", flat)
+            self.assertIn('under "Not reviewed"', flat)
         # The example must not hold a claim a model could copy as fact.
         self.assertNotIn("curriculum", extend)
 

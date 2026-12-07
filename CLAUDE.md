@@ -125,6 +125,9 @@ measured on a 318-token prompt and does not survive at real section sizes.
 
 - The LAST numbered section absorbs all trailing matter (references, appendices). If a
   proposal has those, set `stop_marker: "References"` (or similar) in the config to trim.
+  The marker trims only the text the models score: the keyword scan reads the whole
+  document, because required attachments (a DMS plan, a foreign-connections
+  appendix) usually come after it. Do not cut the keyword text again.
 - The engine only sees narrative text. Criteria depending on attachments (org charts,
   letters of support, separate data-management-plan files) can only be judged by whether
   the narrative *references* them — flag, don't trust, those scores.

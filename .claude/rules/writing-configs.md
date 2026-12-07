@@ -77,8 +77,11 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   step that reuses a reviewer model, not a third reviewer. It may carry its own
   `provider:` prefix and is resolved against its own backend, so naming a local model
   here while the ensemble runs remotely (or the reverse) works.
-- `stop_marker` (optional): truncate extracted text at the first occurrence of this string;
-  use it to drop references/appendices the last section would otherwise absorb.
+- `stop_marker` (optional): truncate the scored text at the first occurrence of this
+  string; use it to drop references/appendices the last section would otherwise absorb.
+  The keyword scan still reads the whole document, so a keyword may name an appendix.
+  A criterion scored from material after the marker cannot be reviewed; list it in the
+  notes rather than as a criterion.
 - `heading_patterns` (optional): `[{pattern: <regex>, id: "4.1"}, ...]`. Assigns section IDs
   to headings that carry no usable number of their own, so a proposal whose outline is
   unnumbered ("TA1. Digital Twins") can still be scored section by section instead of

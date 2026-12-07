@@ -98,7 +98,9 @@ Rules:
     add an API key; keys come from the environment.
 11. **`stop_marker`**: if the solicitation's outline ends with references or
     appendices, set it to that heading so the last scored section does not absorb
-    them.
+    them. The models do not see text after it, so list any criterion scored from
+    that material in your notes under "Not reviewed". Keywords still search the
+    whole document.
 12. **Length limits**: if the solicitation allows long sections (more than about
     3,500 words), raise `max_section_chars` and `num_ctx` together as the schema
     describes.
@@ -182,7 +184,10 @@ a `name`, and it holds only what differs from the base. Rules:
 3. **Omit a base criterion** that this solicitation does not score with
    `criteria_drop`, a list of `{id, source}` entries. If no passage supports the
    omission, use `{id, drop_reason}`, and name in the reason the separate document
-   that the solicitation says scores it. Drop a criterion only when the
+   that the solicitation says scores it. The base's `stop_marker` hides
+   everything after it from the models: a criterion the solicitation scores from
+   an appendix there cannot be reviewed, so list it in your notes under "Not
+   reviewed" instead of adding it. Drop a criterion only when the
    solicitation says it does not apply or is scored elsewhere. A criterion that
    reviewers consider but that receives no separate score still applies; keep it.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,

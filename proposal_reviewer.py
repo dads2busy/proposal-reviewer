@@ -99,8 +99,15 @@ def extract_text(path: Path, stop_marker=None) -> str:
                             f"Extracting {path.name}")
     else:
         sys.exit(f"Unsupported file type: {s}")
+    return cut_at_stop_marker(text, stop_marker)
+
+
+def cut_at_stop_marker(text, stop_marker):
+    """The text before `stop_marker`, which keeps references and appendices out of
+    the last scored section. Only the scored text is cut: the keyword scan reads
+    the whole document, since required attachments often follow the marker."""
     if stop_marker and stop_marker in text:
-        text = text.split(stop_marker)[0]
+        return text.split(stop_marker)[0]
     return text
 
 
@@ -582,7 +589,7 @@ def render(md_path: Path):
     return f"{html.name} (no PDF engine found — install weasyprint or a Unicode TeX (xelatex))"
 
 
-def dry_run(cfg, sections, full_text):
+def dry_run(cfg, sections, full_text, keyword_text=None):
     print(f"Config: {cfg.get('name','(unnamed)')}")
     if cfg.get("extends"):
         print(f"Base: {cfg['extends']}")
@@ -602,7 +609,8 @@ def dry_run(cfg, sections, full_text):
         flag = "  ⚠ TRUNCATED" if len(body) > max_chars else ""
         print(f"{str(crit.get('section')):>8}  {'yes' if body else 'NO':>5}  "
               f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} (/{crit['max']}){flag}")
-    _, pct, missing = keyword_scan(full_text, cfg.get("keywords", []))
+    _, pct, missing = keyword_scan(keyword_text if keyword_text is not None
+                                   else full_text, cfg.get("keywords", []))
     print(f"\nKeyword coverage: {pct:.0f}%  |  missing: {[m[0] for m in missing]}")
 
 
@@ -774,11 +782,12 @@ def main():
         sys.exit("PROPOSAL is required (omit it only with --check-provider).")
 
     path = Path(args.proposal).expanduser()
-    full_text = extract_text(path, cfg.get("stop_marker"))
+    whole_text = extract_text(path)
+    full_text = cut_at_stop_marker(whole_text, cfg.get("stop_marker"))
     sections = parse_sections(full_text, cfg.get("heading_patterns"))
 
     if args.dry_run:
-        dry_run(cfg, sections, full_text)
+        dry_run(cfg, sections, full_text, keyword_text=whole_text)
         return
 
     outdir = resolve_outdir(path, args.outdir)
@@ -813,7 +822,7 @@ def main():
 
     labels = [s[0] for s in slots]
 
-    kw_text, kw_pct, kw_missing = keyword_scan(full_text, cfg.get("keywords", []))
+    kw_text, kw_pct, kw_missing = keyword_scan(whole_text, cfg.get("keywords", []))
     (outdir / stamped("compliance_report_keywords", ts, "md")).write_text(kw_text)
 
     print("Synthesizing recommendations ...", file=sys.stderr)
