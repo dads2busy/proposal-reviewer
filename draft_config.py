@@ -690,6 +690,27 @@ def local_num_ctx(prompt):
     return -(-need // 8192) * 8192
 
 
+def criteria_drops(text):
+    """The `criteria_drop` entries of a drafted config, as (id, why) pairs.
+
+    Every drop is listed for a person to check. The trace check confirms that a
+    drop's quote is in the solicitation, not that the quote supports the drop: a
+    model once dropped NIH Factor 3 because it "receives no separate score",
+    quoting a passage that says reviewers consider it."""
+    try:
+        parsed = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(parsed, dict):
+        return []
+    out = []
+    for d in parsed.get("criteria_drop") or []:
+        if isinstance(d, dict):
+            out.append((str(d.get("id")),
+                        str(d.get("source") or d.get("drop_reason") or "")))
+    return out
+
+
 def write_outputs(out, text, notes, model, trace=None):
     out.write_text(text)
     notes_path = out.with_name(out.stem + ".notes.md")
@@ -700,6 +721,12 @@ def write_outputs(out, text, notes, model, trace=None):
     if trace and trace.ours:
         body += ("\n## Weights we chose\n\n"
                  + "\n".join(f"- {n}" for n in trace.ours) + "\n")
+    drops = criteria_drops(text)
+    if drops:
+        body += ("\n## Base criteria dropped\n\n"
+                 "Check that each passage says the solicitation does not use the "
+                 "criterion.\n\n"
+                 + "\n".join(f"- {i}: {why}" for i, why in drops) + "\n")
     notes_path.write_text(body)
     return notes_path
 
@@ -856,6 +883,8 @@ def main():
         print(f"  check: {w}", file=sys.stderr)
     for name in (trace.ours if trace else []):
         print(f"  check: weight chosen by the model: {name}", file=sys.stderr)
+    for cid, _ in criteria_drops(text):
+        print(f"  check: base criterion dropped: {cid}", file=sys.stderr)
 
     if proposal:
         report, _ = run_dry_run(merged_from_text(text), proposal)
@@ -865,7 +894,8 @@ def main():
               f"--proposal {shlex.quote(str(proposal))}")
     elif base:
         print("\nNext: read any `check:` lines above, and the \"Trace check "
-              "failures\" and \"Weights we chose\" sections of "
+              "failures\", \"Weights we chose\" and \"Base criteria dropped\" "
+              "sections of "
               f"{notes_path.name}, then dry-run it:\n"
               f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
               "--dry-run\n"

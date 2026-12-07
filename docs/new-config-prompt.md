@@ -182,7 +182,9 @@ a `name`, and it holds only what differs from the base. Rules:
 3. **Omit a base criterion** that this solicitation does not score with
    `criteria_drop`, a list of `{id, source}` entries. If no passage supports the
    omission, use `{id, drop_reason}`, and name in the reason the separate document
-   that the solicitation says scores it.
+   that the solicitation says scores it. Drop a criterion only when the
+   solicitation says it does not apply or is scored elsewhere. A criterion that
+   reviewers consider but that receives no separate score still applies; keep it.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
    with the usual keys (`section`, `name`, `max`, `look_for`, `group`).
 5. **Quote your source.** Every criterion you write, and every override that changes

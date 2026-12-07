@@ -734,5 +734,32 @@ class TestDraftPromptRules(unittest.TestCase):
         self.assertNotIn("curriculum", extend)
 
 
+class TestDropsFlagged(unittest.TestCase):
+    CHILD = ("extends: agencies/nih-research.yaml\nname: C\nrfa_context: X.\n"
+             "criteria_drop:\n"
+             "  - {id: nih.environment, source: "Reviewers will consider Factors 1, 2 and 3"}\n"
+             "  - {id: nih.investigators, drop_reason: scored in the cost volume}\n")
+
+    def test_criteria_drops_lists_each_with_its_reason(self):
+        self.assertEqual(dc.criteria_drops(self.CHILD), [
+            ("nih.environment", "Reviewers will consider Factors 1, 2 and 3"),
+            ("nih.investigators", "scored in the cost volume")])
+        self.assertEqual(dc.criteria_drops("name: x\n"), [])
+        self.assertEqual(dc.criteria_drops(": : bad"), [])
+
+    def test_notes_name_every_drop(self):
+        with tempfile.TemporaryDirectory() as d:
+            notes = dc.write_outputs(Path(d) / "c.yaml", self.CHILD, "n", "m")
+            body = notes.read_text()
+        self.assertIn("## Base criteria dropped", body)
+        self.assertIn("- nih.environment: Reviewers will consider", body)
+        self.assertIn("- nih.investigators: scored in the cost volume", body)
+
+    def test_prompt_keeps_criteria_without_a_separate_score(self):
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        self.assertIn("receives no separate score still applies",
+                      " ".join(extend.split()))
+
+
 if __name__ == "__main__":
     unittest.main()

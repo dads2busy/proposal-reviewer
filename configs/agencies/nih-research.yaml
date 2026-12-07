@@ -221,7 +221,10 @@ criteria:
       which feasibility may be less certain, whether the uncertainty is balanced by
       the potential for major advances.
 
-  # ── Factor 3: Expertise and Resources (not scored by NIH; small weight) ──
+  # ── Factor 3: Expertise and Resources (small weight) ──
+  # Factor 3 receives no separate factor score, but reviewers consider it in the
+  # overall impact score ("Reviewers will consider Factors 1, 2 and 3"). It
+  # applies to every application under the framework; do not drop it.
   - id: nih.investigators
     section: "*"
     group: "Factor 3: Expertise and Resources"
