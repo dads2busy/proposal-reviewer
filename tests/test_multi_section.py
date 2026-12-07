@@ -105,6 +105,13 @@ class TestScoringAcrossSections(unittest.TestCase):
         res, _ = _review(_crit(sections=["1", "2"]), {"AAA": 7, "BBB": 8}, sections=SPLIT)
         self.assertEqual(res["awarded"], 8)          # 7.5 rounds half up
 
+    def test_decimal_weights_round_half_up(self):
+        crit = _crit(max=10)
+        for w in (0.1, 0.2, 0.3, 1.1):
+            parts = [{"awarded": 2, "ids": ["a"], "weight": w, "missing": False},
+                     {"awarded": 5, "ids": ["b"], "weight": w, "missing": False}]
+            self.assertEqual(pr.combine_parts(crit, parts)["awarded"], 4, w)
+
     def test_missing_section_keeps_weight(self):
         seen = []
         res, report = _review(_crit(sections=["1", "9"]), {"AAA": 10}, seen)

@@ -22,7 +22,8 @@ and, for local models, an Ollama (>=0.19) with those models pulled. Remote provi
 are declared per-config under `providers:` and keyed from .env — see README.md.
 """
 
-import argparse, datetime, json, os, re, subprocess, sys
+import argparse, datetime, json, math, os, re, subprocess, sys
+from fractions import Fraction
 from pathlib import Path
 
 try:
@@ -347,7 +348,10 @@ def combine_parts(crit, parts):
         out.update(max=mx, parts=parts)
         return out
     scored = [p for p in parts if not p.get("unparsed")]
-    total_w = sum(p["weight"] for p in scored)
+    # Exact arithmetic: with float weights such as 0.1, an exact half can land
+    # just below .5 and round down.
+    weight = {id(p): Fraction(str(p["weight"])) for p in scored}
+    total_w = sum(weight.values())
     n_secs = sum(len(p["ids"]) for p in parts)
     k_unparsed = sum(len(p["ids"]) for p in parts if p.get("unparsed"))
     just = [f"{_part_label(p)}: {p.get('awarded', 0)}/{mx}{_part_status(p)}\n"
@@ -365,8 +369,8 @@ def combine_parts(crit, parts):
         awarded = 0
         just.insert(0, "UNPARSED MODEL OUTPUT: no part of this criterion was scored")
     else:
-        mean = sum(p["weight"] * p.get("awarded", 0) for p in scored) / total_w
-        awarded = max(0, min(int(mean + 0.5), mx))
+        mean = sum(weight[id(p)] * int(p.get("awarded", 0)) for p in scored) / total_w
+        awarded = max(0, min(math.floor(mean + Fraction(1, 2)), mx))
     return {"awarded": awarded, "max": mx, "strengths": strengths, "gaps": gaps,
             "justification": "\n".join(just), "parts": parts}
 
