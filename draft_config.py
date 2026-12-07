@@ -134,6 +134,15 @@ SPONSORS = [
      "propose": r"Simons Foundation",
      "confirm": r"(?s)(?=.*Requests? for Applications)(?=.*Simons? Award Manager)",
      "label": "Simons Foundation"},
+    {"base": "agencies/sloan.yaml",
+     # The foundation's full name proposes it. Confirm needs the title of its proposal
+     # guidelines and the "Proposal Narrative" element they require, so a federal
+     # solicitation that names the foundation as a possible co-funder, and the
+     # foundation's program pages, are not claimed.
+     "propose": r"Alfred P\. Sloan Foundation",
+     "confirm": r"(?s)(?=.*Grant (?:Application|Proposal) Guidelines)"
+                r"(?=.*Proposal Narrative)",
+     "label": "Alfred P. Sloan Foundation"},
 ]
 PROPOSE_CHARS = 20000
 

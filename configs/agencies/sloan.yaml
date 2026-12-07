@@ -1,0 +1,87 @@
+# Sloan Foundation base: the standing framing and proposal outline shared by grant
+# proposals to the Alfred P. Sloan Foundation. A solicitation config extends this file
+# and adds the criteria.
+#
+# THIS BASE HOLDS NO CRITERIA. The Foundation publishes content and formatting
+# requirements for a proposal, not scored review criteria. Review is described in
+# general terms ("has the same rigorous standards as the peer review processes at
+# funding agencies or high-quality academic journals"), and the Grantmaking Strategy
+# paragraph names what the Foundation looks for ("high expected return to society,
+# exhibit a high degree of methodological rigor") without weights, factors or a
+# rubric. Each program page sets its own goals. A base criterion would be an
+# invention. The drafting model writes the criteria from the program's text.
+#
+# SOURCES (all retrieved 2026-12-07)
+# - Apply: Grantmaking Strategy, The Grant Application Process, Tips for writing a
+#   successful grant proposal:
+#     https://sloan.org/grants/apply
+# - Alfred P. Sloan Foundation Grant Application Guidelines for Research Projects,
+#   "Last modified 10/27/2025":
+#     https://sloan.org/storage/app/media/files/application_documents/Sloan-Grant-Proposal-Guidelines-Research-Projects.pdf
+# - Alfred P. Sloan Foundation Grant Application Guidelines for Non-Research Projects,
+#   "Last modified 10/27/2025":
+#     https://sloan.org/storage/app/media/files/application_documents/Sloan-Grant-Proposal-Guidelines-Non-Research-Projects.pdf
+#   Both guidelines say "The grant proposal narrative must be divided into sections
+#   that address the following questions" and number eight questions (a ninth for
+#   current or former Sloan grantees), among them "What is the work plan?" and, in the
+#   research version, "This is the most important part of the proposal" for the
+#   research project question. They also require a "Participation & Engagement Plan"
+#   after the narrative and an "Information Products" appendix; the research version
+#   adds an "Empirical Research Methods" appendix. Narrative headings are not fixed,
+#   because the guidelines give questions to answer, so only the named plan and
+#   appendices are mapped here.
+# Not reached: the individual program pages (Programs section), which hold each
+# program's goals and extra requirements, and the Books program guidelines.
+#
+# SECTION IDS are namespaced ("sloan.work_plan", "sloan.engagement", "sloan.methods",
+# "sloan.products") so they cannot collide with the numbered headings of a proposal.
+# No criterion here reads them; a child's criteria may. There is no stop marker: the
+# required appendices follow the narrative in a single document, and the last mapped
+# section would absorb them if the engagement plan or appendices are not headed.
+
+name: "Alfred P. Sloan Foundation proposal"
+reviewer_role: >
+  a reviewer for the Alfred P. Sloan Foundation evaluating a grant proposal, who
+  reads it as an interested non-specialist and applies the standards of peer review at
+  a high-quality academic journal or funding agency
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+max_section_chars: 40000
+num_ctx: 24576
+
+rfa_context: >
+  The Alfred P. Sloan Foundation makes grants through its programs, and applications
+  are made to a particular program. A proposal narrative is divided into sections that
+  answer the Foundation's questions about the problem or research question, related
+  work, the project and its goals, the team, the work plan, the outputs, the
+  justification for the funding and other sources of support. The narrative is read by
+  all senior staff, so it should be written in a style accessible to an interested
+  non-specialist. The Foundation reviews with the same rigorous standards as the peer
+  review processes at funding agencies or academic journals, and may seek independent
+  expert review. A proposal also carries a Participation & Engagement Plan and
+  appendices such as Empirical Research Methods and Information Products. Judge only
+  the text provided; the cover sheet, budget, curricula vitae and letters are
+  separate and are not shown.
+
+heading_patterns:
+  - {pattern: '^[#*\s]*(?:\d+[.):]\s+)?[Ww]ork [Pp]lan[*\s]*$', id: "sloan.work_plan"}
+  - {pattern: '^[#*\s]*(?:\d+[.):]\s+)?[Pp]articipation (?:&|and) [Ee]ngagement [Pp]lan[*\s]*$', id: "sloan.engagement"}
+  - {pattern: '^[#*\s]*(?:\d+[.):]\s+)?(?:Appendix:?\s+)?[Ee]mpirical [Rr]esearch [Mm]ethods[*\s]*$', id: "sloan.methods"}
+  - {pattern: '^[#*\s]*(?:\d+[.):]\s+)?(?:Appendix:?\s+)?[Ii]nformation [Pp]roducts[*\s]*$', id: "sloan.products"}
+
+section_groups: {}
+
+keywords:
+  - {pattern: "participation (&|and) engagement plan", category: "Required elements", label: "Participation & Engagement Plan"}
+  - {pattern: "information products", category: "Required elements", label: "Information Products appendix"}
+  - {pattern: "milestones?", category: "Work plan", label: "project milestones"}
+  - {pattern: "success metrics|metrics for", category: "Work plan", label: "success metrics for outputs"}

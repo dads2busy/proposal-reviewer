@@ -23,6 +23,9 @@ CDMRP_CONFIRM = "CDMRP\n6.2.2. Peer Review Criteria"
 
 SIMONS_CONFIRM = "Simons Foundation\nRequest for Applications\nSimons Award Manager (SAM)"
 
+SLOAN_CONFIRM = ("Alfred P. Sloan Foundation Grant Application Guidelines for "
+                 "Research Projects\nProposal Narrative")
+
 GATES_CONFIRM = "Grand Challenges\nRules & Guidelines\nGates Foundation"
 
 BASES = {
@@ -146,6 +149,21 @@ BASES = {
             "Applications\nApplications are due in January.",
         ],
     },
+    "sloan": {
+        "path": "agencies/sloan.yaml",
+        "label": "Alfred P. Sloan Foundation",
+        "detected": [
+            "Last modified 10/27/2025\n" + SLOAN_CONFIRM,
+            "Alfred P. Sloan Foundation Grant Application Guidelines for "
+            "Non-Research Projects\nElements of a Complete Grant Proposal\n"
+            "Proposal Narrative",
+        ],
+        "unconfirmed": [
+            # Names the foundation but is not the proposal guidelines.
+            "Alfred P. Sloan Foundation\nThe Foundation does not accept or review "
+            "unsolicited grant proposals.",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -169,6 +187,8 @@ OTHER_SPONSORS = [
     "complement work funded by the Gates Foundation and Grand Challenges Canada.",
     "Notice of Funding Opportunity PA-26-101\nNational Institutes of Health\nA Simons "
     "Foundation request for applications funds related autism work.",
+    "Program Solicitation NSF 26-503\nNational Science Foundation\nProposers may "
+    "also seek support from the Alfred P. Sloan Foundation for related work.",
 ]
 
 
@@ -614,6 +634,72 @@ class TestSimons(unittest.TestCase):
 
     def test_no_other_base_claims_simons_fixtures(self):
         no_other_base_claims(self, "simons")
+
+
+class TestSloan(unittest.TestCase):
+    CHILD = {"criteria": [{
+        "section": "*", "group": "Merit", "name": "Importance", "max": 100,
+        "look_for": "The importance of the research question.",
+    }]}
+
+    def test_sloan_passes_check_base(self):
+        check_passes(self, "sloan")
+
+    def test_sloan_base_is_criteria_less(self):
+        # The guidelines state content requirements, not scored review criteria.
+        self.assertFalse(load_base("sloan").get("criteria"))
+
+    def test_sloan_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "sloan", self.CHILD)
+
+    def test_sloan_detected(self):
+        detected(self, "sloan")
+
+    def test_sloan_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "sloan")
+
+    def test_no_other_base_claims_sloan_fixtures(self):
+        no_other_base_claims(self, "sloan")
+
+    def test_sloan_ids_are_namespaced(self):
+        for h in load_base("sloan")["heading_patterns"]:
+            self.assertTrue(h["id"].startswith("sloan."), h["id"])
+
+    def test_sloan_heading_patterns(self):
+        import re
+        pats = {h["id"]: h["pattern"] for h in load_base("sloan")["heading_patterns"]}
+        for hid, good in (
+                ("sloan.work_plan", ["## Work Plan", "# 5. Work plan", "**Work Plan**"]),
+                ("sloan.engagement", ["## Participation & Engagement Plan",
+                                      "# Participation and Engagement Plan"]),
+                ("sloan.methods", ["# Empirical Research Methods",
+                                   "## Appendix: Empirical Research Methods"]),
+                ("sloan.products", ["# Information Products"])):
+            for line in good:
+                self.assertTrue(re.search(pats[hid], line), (hid, line))
+        self.assertFalse(re.search(pats["sloan.work_plan"], "Work plan details follow"))
+        self.assertFalse(re.search(pats["sloan.products"], "Information products are"))
+
+    def test_sloan_sections_resolve_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["sloan"]["path"], "name": "x",
+                                  **self.CHILD})
+        md = ("# 1 Overview\nOverview text.\n\n# 2 Narrative\nLead-in.\n\n"
+              "## Work Plan\nSchedule text.\n\n"
+              "### 2.1 Staffing\nStaff text.\n\n"
+              "# Participation & Engagement Plan\nEngagement text.\n\n"
+              "# Empirical Research Methods\nDesign text.\n\n"
+              "# Information Products\nProducts text.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        want = {"sloan.work_plan": ("Schedule text", "Engagement text"),
+                "sloan.engagement": ("Engagement text", "Design text"),
+                "sloan.methods": ("Design text", "Products text"),
+                "sloan.products": ("Products text", "Design text")}
+        for sid, (inside, outside) in want.items():
+            body, _ = pr.get_body(sections, md, sid)
+            self.assertIn(inside, body, sid)
+            self.assertNotIn(outside, body, sid)
+        self.assertIn("Overview text", sections["1"]["body"])
 
 
 if __name__ == "__main__":
