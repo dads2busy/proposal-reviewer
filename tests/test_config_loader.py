@@ -149,5 +149,24 @@ class LoaderTest(unittest.TestCase):
                     self.assertEqual(cl.load_config(f), yaml.safe_load(f.read_text()))
 
 
+class TestMalformedEntries(LoaderTest):
+    def test_bare_string_drop_names_expected_shape(self):
+        with self.assertRaises(cl.ConfigError) as cm:
+            cl.load_config(self.child("criteria_drop:\n  - b\n"))
+        msg = str(cm.exception)
+        self.assertIn("{id: ..., source: ...}", msg)
+        self.assertIn("drop_reason", msg)
+        self.assertNotIn("None", msg)
+
+    def test_non_mapping_override_names_the_id(self):
+        for val in ("5", "[1, 2]", "text"):
+            with self.subTest(val=val), self.assertRaises(cl.ConfigError) as cm:
+                cl.load_config(self.child(f"criteria_override:\n  b: {val}\n"))
+            self.assertIn("'b'", str(cm.exception))
+
+    def test_empty_override_is_allowed(self):
+        cl.load_config(self.child("criteria_override:\n  b:\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 """Load a proposal config, resolving an optional `extends` base config.
 
-A config may name a base under configs/ (for example `agencies/nih.yaml`). The
+A config may name a base under configs/ (for example `agencies/nih-research.yaml`). The
 base supplies shared rubric pieces; the child adds or overrides. This module only
 merges YAML and knows nothing about any sponsor.
 """
@@ -86,16 +86,23 @@ def merge_configs(base, child):
     valid = ", ".join(ids)
     drops = set()
     for d in child.get("criteria_drop") or []:
-        did = d.get("id") if isinstance(d, dict) else None
+        if not isinstance(d, dict):
+            raise ConfigError(
+                f"criteria_drop entry {d!r} must be a mapping: {{id: ..., source: ...}} "
+                "or {id: ..., drop_reason: ...}")
+        did = d.get("id")
         if did not in ids:
             raise ConfigError(f"criteria_drop names unknown id {did!r}; "
                               f"valid ids: {valid}")
         drops.add(did)
     overrides = child.get("criteria_override") or {}
-    for oid in overrides:
+    for oid, ov in overrides.items():
         if oid not in ids:
             raise ConfigError(f"criteria_override names unknown id {oid!r}; "
                               f"valid ids: {valid}")
+        if ov is not None and not isinstance(ov, dict):
+            raise ConfigError(f"criteria_override {oid!r} must be a mapping of "
+                              f"fields to values, not {ov!r}")
     merged = []
     for c in crits:
         if c["id"] in drops:
