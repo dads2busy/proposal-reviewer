@@ -409,11 +409,20 @@ class TestDoe(unittest.TestCase):
 
 
 class TestCdmrp(unittest.TestCase):
+    CHILD = {"criteria": [{
+        "section": "*", "group": "Impact", "name": "Impact", "max": 100,
+        "look_for": "Impact on the field of study and patient care.",
+    }]}
+
     def test_cdmrp_passes_check_base(self):
         check_passes(self, "cdmrp")
 
+    def test_cdmrp_base_is_criteria_less(self):
+        # Each award mechanism words and orders its criteria differently.
+        self.assertFalse(load_base("cdmrp").get("criteria"))
+
     def test_cdmrp_merged_with_minimal_child_passes_check_config(self):
-        merged_passes(self, "cdmrp")
+        merged_passes(self, "cdmrp", self.CHILD)
 
     def test_cdmrp_detected(self):
         detected(self, "cdmrp")
@@ -424,27 +433,9 @@ class TestCdmrp(unittest.TestCase):
     def test_no_other_base_claims_cdmrp_fixtures(self):
         no_other_base_claims(self, "cdmrp")
 
-    def test_cdmrp_weights_are_ours_in_descending_order(self):
-        cfg = load_base("cdmrp")
-        totals = {}
-        for c in cfg["criteria"]:
-            self.assertEqual(c["points_basis"], "ours")
-            totals[c["group"]] = totals.get(c["group"], 0) + c["max"]
-        self.assertEqual(cfg["section_totals"], totals)
-        self.assertEqual(list(totals.values()), sorted(totals.values(), reverse=True))
-        self.assertEqual(sum(totals.values()), 100)
-        self.assertEqual(list(totals), ["Impact", "Research Strategy and Feasibility",
-                                        "Personnel"])
-
     def test_cdmrp_ids_are_namespaced(self):
         for h in load_base("cdmrp")["heading_patterns"]:
             self.assertTrue(h["id"].startswith("cdmrp."), h["id"])
-
-    def test_cdmrp_criterion_sections_have_heading_patterns_or_are_whole(self):
-        cfg = load_base("cdmrp")
-        ids = {h["id"] for h in cfg["heading_patterns"]}
-        for c in cfg["criteria"]:
-            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
 
     def test_cdmrp_heading_patterns(self):
         import re
@@ -465,7 +456,8 @@ class TestCdmrp(unittest.TestCase):
 
     def test_cdmrp_sections_resolve_past_numbered_headings(self):
         import proposal_reviewer as pr
-        cfg = cl.resolve_extends({"extends": BASES["cdmrp"]["path"], "name": "x"})
+        cfg = cl.resolve_extends({"extends": BASES["cdmrp"]["path"], "name": "x",
+                                  **self.CHILD})
         md = ("# 1 Overview\nOverview text.\n\n# 2 Narrative\nLead-in.\n\n"
               "## Background\nLiterature text.\n\n"
               "## Hypothesis or Objective\nHypothesis text.\n\n"
@@ -474,13 +466,14 @@ class TestCdmrp(unittest.TestCase):
               "### 2.1 Models\nModel text.\n\n"
               "# 3 Team\nTeam text.\n\n# References Cited\nRef.\n")
         sections = pr.parse_sections(md, cfg["heading_patterns"])
-        for c in cfg["criteria"]:
-            if c["section"] == "*":
-                continue
-            body, _ = pr.get_body(sections, md, c["section"])
-            self.assertIn("Design text", body, c["id"])
-            self.assertNotIn("Aims text", body, c["id"])
-            self.assertNotIn("Literature text", body, c["id"])
+        want = {"cdmrp.background": ("Literature text", "Hypothesis text"),
+                "cdmrp.hypothesis": ("Hypothesis text", "Aims text"),
+                "cdmrp.aims": ("Aims text", "Design text"),
+                "cdmrp.strategy": ("Design text", "Aims text")}
+        for sid, (inside, outside) in want.items():
+            body, _ = pr.get_body(sections, md, sid)
+            self.assertIn(inside, body, sid)
+            self.assertNotIn(outside, body, sid)
         self.assertIn("Overview text", sections["1"]["body"])
 
 

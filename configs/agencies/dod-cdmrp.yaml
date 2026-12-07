@@ -1,22 +1,24 @@
-# DoD CDMRP base: the standing framing, Project Narrative outline and the review
-# criteria shared by the Congressionally Directed Medical Research Programs (CDMRP)
-# program announcements, which sit within the Defense Health Agency Research and
-# Development. A solicitation config extends this file and adds what its award
-# mechanism changes. CDMRP criteria differ by award mechanism, so this base holds only
-# what the two announcements below share. Innovation (a Discovery Award criterion),
-# Translation and Post-Award Transition, Research Outcomes, Partnership, the unscored
-# Budget, Environment, Research Sharing Plan and Application Presentation criteria, and
-# every program-specific alignment criterion (FY26 PRMRP Topic Area, Strategic Goal,
-# DMD therapies) belong in the child config.
+# DoD CDMRP base: the standing framing, Project Narrative outline and references marker
+# shared by the Congressionally Directed Medical Research Programs (CDMRP) program
+# announcements, which sit within the Defense Health Agency Research and Development.
+# A solicitation config extends this file and adds the criteria.
+#
+# THIS BASE HOLDS NO CRITERIA. Each award mechanism words and orders its peer review
+# criteria differently, and several criteria are program specific (topic area, strategic
+# goal, disease focus). Of the criteria read, only the rigor item appears in all three
+# announcements, and the DMDRP Idea Development Award states it conditionally on animal
+# studies. A base criterion would therefore be untraced for some child. The drafting
+# model writes the criteria from the program announcement, where the trace check
+# verifies them against its text.
 #
 # SOURCES (all retrieved 2026-12-07; cdmrp.health.mil did not resolve from this
 # machine, so the announcements came from Grants.gov and the GAI from eBRAP)
 # - General Application Instructions for the Defense Health Agency, Version CD26_01
 #   (FY26), 65 pages:
 #     https://ebrap.org/eBRAP/public/gai.htm?version=CD26_01&fileType=PDF
-#   Read for the framing (the program announcement and GAI are read together; Peer
-#   Review is the first tier of a two-tier process) and for the Project Narrative as
-#   "the main body of the application". The GAI states no review criteria.
+#   Read for the framing: the program announcement and GAI are read together, Peer
+#   Review is the first tier of a two-tier process, and the Project Narrative is "the
+#   main body of the application". The GAI states no review criteria.
 # - FY26 Peer Reviewed Medical Research Program (PRMRP) Discovery Award, Funding
 #   Opportunity Number HT942526PRMRPDA (Grants.gov opportunity 362322, posted
 #   2026-05-08, updated 2026-05-14; application due 2026-07-30):
@@ -28,39 +30,25 @@
 #     https://apply07.grants.gov/grantsws/rest/opportunity/att/download/353123
 #   Same sections.
 # - FY26 PRMRP Impact Award, HT942526PRMRPIPA (Grants.gov opportunity 362326, updated
-#   2026-05-14), read as a third check on the ordering of the criteria and on the
-#   Personnel criterion; it is not a source of any criterion here:
+#   2026-05-14), the third announcement read:
 #     https://apply07.grants.gov/grantsws/rest/opportunity/att/download/351890
+#   Same sections.
 # Mechanisms read: Discovery Award, Idea Development Award, Impact Award. All three
 # name CDMRP and the GAI version CD26_01. Earlier fiscal years used other number
 # styles (W81XWH-, HT9425-); the SPONSORS row accepts HT9425 forms only.
 #
-# WEIGHTS ARE OURS. The announcements publish no points. They list the scored
-# criteria "in decreasing order of importance" (Discovery, Impact) or "with impact
-# ranking as the most important" (DMDRP IDA), and in all three Impact precedes
-# Research Strategy and Feasibility, which precedes Personnel. We follow that order:
-# Impact 45, Research Strategy and Feasibility 40, Personnel 15. The gaps are our
-# reading; the announcements do not say how far apart the criteria are. Personnel is
-# listed among the scored criteria in the DMDRP and Impact Awards but among the
-# "unscored criteria" in the Discovery Award, so it gets a small weight. Read
-# subtotals as relative emphasis. A solicitation that publishes weights overrides ours
-# with `criteria_override`.
-#
-# OMITTED. Budget, Environment, the Statement of Work, the abstracts, the data sharing
-# plan and the letters are scored from separate attachments this engine does not read.
-#
 # SECTION IDS are namespaced ("cdmrp.background", "cdmrp.hypothesis", "cdmrp.aims",
 # "cdmrp.strategy") so they cannot collide with the numbered headings of a proposal.
-# They follow the narrative outline both announcements require, which names the first
-# part "Rationale" (Discovery) or "Background" (IDA, Impact) and the second
-# "Hypothesis" or "Hypothesis or Objective" or "Hypothesis and Objective". Only
-# cdmrp.strategy is read by a criterion; the others bound it. A narrative runs 4 to
-# 10 pages (about 30k characters), so the section cap and context window are raised
-# from the defaults. The references are listed in Supporting Documentation; if they
-# are merged into the review file, the stop marker cuts at "References Cited".
+# They follow the Project Narrative outline all three announcements give: the first part
+# is named "Rationale" (Discovery) or "Background" (Idea Development, Impact); the
+# second "Hypothesis", "Hypothesis or Objective" or "Hypothesis and Objective"; then
+# "Specific Aims" and "Research Strategy and Feasibility". No criterion here reads
+# them; a child's criteria may. Narrative page limits differ by mechanism (4 to 10
+# pages), so the section cap and context window are raised for the longer case. The
+# references are listed in Supporting Documentation; if they are merged into the review
+# file, the stop marker cuts at "References Cited".
 
-name: "DoD CDMRP research application (peer review criteria)"
-total_points: 100
+name: "DoD CDMRP research application"
 reviewer_role: >
   a CDMRP peer reviewer evaluating a research application for technical merit against
   the scored peer review criteria, judging the application on its own merit and
@@ -86,13 +74,12 @@ rfa_context: >
   in two tiers. Peer review, the first tier, evaluates each application against the
   criteria outlined in its program announcement to determine technical merit, where
   each application is assessed for its own merit, independent of other applications.
-  The scored criteria are listed in decreasing order of importance, with Impact
-  first, then Research Strategy and Feasibility. Personnel contributes to the overall
-  evaluation. The Project Narrative is the main body of the application. It describes
-  the rationale or background, the hypothesis or objective, the specific aims, and the
-  research strategy and feasibility. Judge only the narrative provided; the Statement
-  of Work, abstracts, budget, supporting documentation and letters are separate
-  attachments that are not shown.
+  The criteria and their order vary by award mechanism and come from the program
+  announcement. The Project Narrative is the main body of the application. It
+  describes the rationale or background, the hypothesis or objective, the specific
+  aims, and the research strategy and feasibility. Judge only the narrative provided;
+  the Statement of Work, abstracts, budget, supporting documentation and letters are
+  separate attachments that are not shown.
 
 heading_patterns:
   - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?(?:Rationale|Background(?:\s+and\s+Rationale)?)[*\s]*$', id: "cdmrp.background"}
@@ -102,88 +89,7 @@ heading_patterns:
 
 section_groups: {}
 
-section_totals:
-  "Impact": 45
-  "Research Strategy and Feasibility": 40
-  "Personnel": 15
-
-criteria:
-  - id: cdmrp.impact
-    section: "*"
-    group: "Impact"
-    name: "Impact on the field of study and patient care"
-    max: 45
-    points_basis: ours
-    source: "To what extent the proposed research has potential for short- or long-term impact on the field of study, therapeutic development and/or patient care."
-    look_for: >
-      To what extent the proposed research has potential for short- or long-term impact
-      on the field of study, therapeutic development and/or patient care. How the
-      application ties the work to a critical problem or an important scientific
-      question. Alignment with any program topic area or strategic goal is judged by
-      the solicitation's own criteria.
-
-  - id: cdmrp.rigor
-    section: "cdmrp.strategy"
-    group: "Research Strategy and Feasibility"
-    name: "Strategy: reproducible and rigorous study design"
-    max: 12
-    points_basis: ours
-    source: "How well studies are designed to achieve reproducible and rigorous results, including the choice of model and the endpoints/outcomes to be measured."
-    look_for: >
-      How well the studies are designed to achieve reproducible and rigorous results,
-      including the choice of model and the endpoints/outcomes to be measured.
-      Appropriate controls, and the guidelines consulted so that rigorous and
-      reproducible research is planned for and reported.
-
-  - id: cdmrp.design
-    section: "*"
-    group: "Research Strategy and Feasibility"
-    name: "Strategy: hypothesis, design, methods and analyses"
-    max: 12
-    points_basis: ours
-    source: "How well the hypothesis, experimental design, methods, and analyses support the feasibility of completing the aims."
-    look_for: >
-      How well the hypothesis or objective, specific aims, experimental design,
-      methods, and analyses are developed and support the feasibility of completing the
-      aims, in sufficient detail for scientific evaluation.
-
-  - id: cdmrp.risk
-    section: "cdmrp.strategy"
-    group: "Research Strategy and Feasibility"
-    name: "Strategy: potential problems and alternative approaches"
-    max: 8
-    points_basis: ours
-    source: "How well the potential problems are identified, and alternative methods or approaches are addressed."
-    look_for: >
-      How well potential problems or limitations are identified, and alternative
-      methods or approaches are addressed.
-
-  - id: cdmrp.timeline
-    section: "*"
-    group: "Research Strategy and Feasibility"
-    name: "Strategy: timeline for completion"
-    max: 8
-    points_basis: ours
-    source: "To what extent the proposed timeline for completion of the research is reasonable."
-    look_for: >
-      To what extent the proposed timeline for completion of the research is
-      reasonable, and how the project will be completed within the proposed period of
-      performance.
-
-  - id: cdmrp.personnel
-    section: "*"
-    group: "Personnel"
-    name: "Personnel: expertise and levels of effort"
-    max: 15
-    points_basis: ours
-    source: "How appropriate the expertise and levels of effort are for successful conduct of the proposed work."
-    look_for: >
-      How appropriate the expertise and levels of effort are for successful conduct of
-      the proposed work. The biographical sketches are not shown, so judge only what
-      the narrative states.
-
 keywords:
-  - {pattern: "rationale|background", category: "Project Narrative", label: "Rationale or Background"}
   - {pattern: "hypothes[ie]s", category: "Project Narrative", label: "Hypothesis or Objective"}
   - {pattern: "specific aims?", category: "Project Narrative", label: "Specific Aims"}
   - {pattern: "research strategy and feasibility", category: "Project Narrative", label: "Research Strategy and Feasibility"}
