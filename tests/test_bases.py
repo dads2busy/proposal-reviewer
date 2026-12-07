@@ -21,6 +21,8 @@ DOE_CONFIRM = "as found in 10 CFR 605.10 (d), the Office of Science Financial As
 
 CDMRP_CONFIRM = "CDMRP\n6.2.2. Peer Review Criteria"
 
+GATES_CONFIRM = "Grand Challenges\nRules & Guidelines\nGates Foundation"
+
 BASES = {
     "nsf": {
         "path": "agencies/nsf.yaml",
@@ -111,6 +113,21 @@ BASES = {
             "Biomedical and Human Performance Research\nDefense Health Agency",
         ],
     },
+    "gates": {
+        "path": "agencies/gates.yaml",
+        "label": "Gates Foundation",
+        "detected": [
+            "2026 Grand Challenges Annual Meeting Call-to-Action\n" + GATES_CONFIRM,
+            "Innovations in Low-Cost and Simplified Pathogen Sequencing Workflows\n"
+            "Grand Challenge\nRules & Guidelines\nGates Foundation global access "
+            "requirements; Grand Challenges",
+        ],
+        "unconfirmed": [
+            # Names the foundation and the program, but is not a call.
+            "The Gates Foundation is part of the Grand Challenges partnership network. "
+            "Visit the map of awarded grants.",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -129,6 +146,9 @@ OTHER_SPONSORS = [
     # Another DoD research office: not a CDMRP announcement.
     "W911NF-22-S-0011 Tactical Behaviors for Autonomous Maneuver\nArmy Research "
     "Office, Department of Defense\nBroad Agency Announcement",
+    # A federal solicitation that mentions a foundation as a partner, in passing.
+    "Program Solicitation NSF 26-501\nNational Science Foundation\nProjects may "
+    "complement work funded by the Gates Foundation and Grand Challenges Canada.",
 ]
 
 
@@ -470,6 +490,77 @@ class TestCdmrp(unittest.TestCase):
                 "cdmrp.hypothesis": ("Hypothesis text", "Aims text"),
                 "cdmrp.aims": ("Aims text", "Design text"),
                 "cdmrp.strategy": ("Design text", "Aims text")}
+        for sid, (inside, outside) in want.items():
+            body, _ = pr.get_body(sections, md, sid)
+            self.assertIn(inside, body, sid)
+            self.assertNotIn(outside, body, sid)
+        self.assertIn("Overview text", sections["1"]["body"])
+
+
+class TestGates(unittest.TestCase):
+    CHILD = {"criteria": [{
+        "section": "*", "group": "Merit", "name": "Technical merit", "max": 100,
+        "look_for": "Technical merit and feasibility of the proposed work.",
+    }]}
+
+    def test_gates_passes_check_base(self):
+        check_passes(self, "gates")
+
+    def test_gates_base_is_criteria_less(self):
+        # Each Grand Challenges call states its own review criteria.
+        self.assertFalse(load_base("gates").get("criteria"))
+
+    def test_gates_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "gates", self.CHILD)
+
+    def test_gates_detected(self):
+        detected(self, "gates")
+
+    def test_gates_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "gates")
+
+    def test_no_other_base_claims_gates_fixtures(self):
+        no_other_base_claims(self, "gates")
+
+    def test_federal_solicitation_mentioning_gates_in_passing_is_not_claimed(self):
+        text = ("Notice of Funding Opportunity PA-26-100\nNational Institutes of "
+                "Health\nActivity Code R01\nPartners include the Gates Foundation and "
+                "Grand Challenges Canada.")
+        self.assertLess(len(text), 200)
+        mine = [r for r in dc.SPONSORS if r["base"] == BASES["gates"]["path"]]
+        self.assertIsNone(dc.detect_sponsor(text, mine)[0])
+        self.assertIsNone(dc.detect_sponsor(text)[0])
+
+    def test_gates_ids_are_namespaced(self):
+        for h in load_base("gates")["heading_patterns"]:
+            self.assertTrue(h["id"].startswith("gates."), h["id"])
+
+    def test_gates_heading_patterns(self):
+        import re
+        pats = {h["id"]: h["pattern"] for h in load_base("gates")["heading_patterns"]}
+        for hid, good in (
+                ("gates.introduction", ["## Introductory information",
+                                        "**Introductory Information**"]),
+                ("gates.proposal", ["# Proposal information", "## Proposal Information"]),
+                ("gates.impact", ["## Path to impact", "# 3. Path to Impact"])):
+            for line in good:
+                self.assertTrue(re.search(pats[hid], line), (hid, line))
+        self.assertFalse(re.search(pats["gates.impact"], "Our path to impact is clear."))
+        self.assertFalse(re.search(pats["gates.proposal"], "Proposal information follows"))
+
+    def test_gates_sections_resolve_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["gates"]["path"], "name": "x",
+                                  **self.CHILD})
+        md = ("# 1 Overview\nOverview text.\n\n# 2 Proposal\nLead-in.\n\n"
+              "## Introductory information\nProblem text.\n\n"
+              "## Proposal information\nHypothesis text.\n\n"
+              "### 2.1 Models\nModel text.\n\n"
+              "## Path to impact\nImpact text.\n\n# 3 Team\nTeam text.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        want = {"gates.introduction": ("Problem text", "Hypothesis text"),
+                "gates.proposal": ("Hypothesis text", "Impact text"),
+                "gates.impact": ("Impact text", "Hypothesis text")}
         for sid, (inside, outside) in want.items():
             body, _ = pr.get_body(sections, md, sid)
             self.assertIn(inside, body, sid)

@@ -1,0 +1,88 @@
+# Gates Foundation base: the standing framing and the short-proposal outline shared by
+# the Grand Challenges calls of the Gates Foundation. A solicitation config extends this
+# file and adds the criteria.
+#
+# THIS BASE HOLDS NO CRITERIA. The Foundation publishes no standing review criteria.
+# Each Grand Challenges call states its own, and they differ in number, wording and
+# order: the pathogen sequencing call lists five (technical merit and feasibility,
+# credibility of the methodology, team and partnerships, validation plans, and
+# transparency and accessibility for LMICs); Grand Challenges Explorations Round 18
+# ranked three "in order of importance" (topic responsiveness, innovative approach,
+# execution plan); the 2026 Annual Meeting Call-to-Action names none. A base criterion
+# would be untraced for most children. The drafting model writes the criteria from
+# the call, where the trace check verifies them against its text.
+#
+# SOURCES (all retrieved 2026-12-07; the Foundation's own proposal guidance pages at
+# gatesfoundation.org returned 404 from this machine, and the Grand Challenges grant
+# opportunities page listed no open call, so the calls came from the PDFs the site
+# links to, on gcgh.grandchallenges.org)
+# - Innovations in Low-Cost and Simplified Pathogen Sequencing Workflows, Grand
+#   Challenges Rules & Guidelines (applications due 2026-09-29):
+#     https://gcgh.grandchallenges.org/sites/default/files/files/low_cost_pathogen_sequencing_rules_and_guidelines.pdf
+#   Read for the framing and the review process: "The Grand Challenges application
+#   review process is executed in four steps"; "Not all reviewers have deep expertise
+#   in the topic; please consider this information when drafting your proposal."
+# - 2026 Grand Challenges Annual Meeting Call-to-Action, Rules & Guidelines
+#   (applications due 2026-07-09):
+#     https://gcgh.grandchallenges.org/sites/default/files/files/gcam_2026_cta_rules_and_guidelines.pdf
+#   Same sections; the confidentiality wording matches the pathogen call.
+# - Accelerating Development of Innovative, Exceptionally Low-Cost Maternal and Child
+#   Nutrient Ingredients & Products, Application Instructions:
+#     https://gcgh.grandchallenges.org/sites/default/files/files/low_cost_nutrients_application_instructions.pdf
+# - Artificial Intelligence (AI) to Accelerate Charitable Giving, Application
+#   Instructions:
+#     https://gcgh.grandchallenges.org/sites/default/files/files/ai_accelerate_charitable_giving_applications_instructions.pdf
+#   These two give the proposal outline. Both list "Introductory information (1/2
+#   page)", then "Proposal information" (1.5 pages and 1 page), then "Path to impact
+#   (1/2 page)". The nutrients call adds an "Overview of team capabilities", which the
+#   AI call lacks, so it is not mapped here.
+# - Grand Challenges Explorations Round 18 Rules & Guidelines (due 2016-11-09), read
+#   for the review criteria only. It is old, so nothing here depends on it.
+# Not reached: the Foundation's general grant proposal guidance, and each call's full
+# RFP, budget template and FAQ, which the Rules & Guidelines point to.
+#
+# SECTION IDS are namespaced ("gates.introduction", "gates.proposal", "gates.impact")
+# so they cannot collide with the numbered headings of a proposal. No criterion here
+# reads them; a child's criteria may. The calls cap a proposal at two or three pages,
+# so the default section cap holds. The proposal has no references section, and the
+# Foundation sets a page limit that includes figures and references, so there is no
+# stop marker.
+
+name: "Gates Foundation Grand Challenges application"
+reviewer_role: >
+  an external reviewer for a Gates Foundation Grand Challenges call, who may not be a
+  deep expert in the topic, judging whether the short proposal responds to the call
+  and gives a feasible plan
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+rfa_context: >
+  Grand Challenges calls are reviewed in steps. Applications are first screened for
+  whether they address the key needs described in the call, then reviewed by experts in
+  the topic and in complementary areas. Not all reviewers have deep expertise in the
+  topic, so the proposal should be understandable to a reviewer from a neighbouring
+  field. The criteria come from each call. The proposal is short, and the Foundation
+  treats the information it receives through its grantmaking as a public good and asks
+  applicants to include nothing they consider proprietary. Judge only the proposal
+  provided; the applicant profile, the budget table and narrative and the cover sheet
+  are separate and are not shown.
+
+heading_patterns:
+  - {pattern: '^[#*\s]*(?:[1-4][.):]\s+)?Introductory [Ii]nformation[*\s]*$', id: "gates.introduction"}
+  - {pattern: '^[#*\s]*(?:[1-4][.):]\s+)?Proposal [Ii]nformation[*\s]*$', id: "gates.proposal"}
+  - {pattern: '^[#*\s]*(?:[1-4][.):]\s+)?Path to [Ii]mpact[*\s]*$', id: "gates.impact"}
+
+section_groups: {}
+
+keywords:
+  - {pattern: "path to impact", category: "Proposal outline", label: "Path to impact"}
+  - {pattern: "hypothes[ie]s", category: "Proposal outline", label: "hypothesis for the proposed work"}
+  - {pattern: "\\bLMICs?\\b|low- and middle-income", category: "Call emphasis", label: "low- and middle-income countries"}

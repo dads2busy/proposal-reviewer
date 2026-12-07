@@ -117,6 +117,15 @@ SPONSORS = [
      "propose": r"\bHT9425-?\d{2}-?[A-Z0-9]|Congressionally Directed Medical Research Programs",
      "confirm": r"(?s)(?=.*\bCDMRP\b)(?=.*Peer Review Criteria)",
      "label": "DoD CDMRP"},
+    {"base": "agencies/gates.yaml",
+     # The foundation's name proposes it. Confirm needs the Grand Challenges program
+     # and the "Rules & Guidelines" document that each call carries, with the
+     # foundation named, so a federal solicitation that lists the Gates Foundation as
+     # a partner is not claimed.
+     "propose": r"Gates Foundation",
+     "confirm": r"(?s)(?=.*Gates Foundation)(?=.*Grand Challenges)"
+                r"(?=.*Rules (?:&|and) Guidelines)",
+     "label": "Gates Foundation"},
 ]
 PROPOSE_CHARS = 20000
 
