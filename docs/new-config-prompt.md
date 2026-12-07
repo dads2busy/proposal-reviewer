@@ -70,13 +70,16 @@ Rules:
    unnumbered headings, write `heading_patterns` from those heading names. Use
    `section: "*"` only for criteria that span the whole proposal, and give each such
    criterion a `group`.
-6. **`required_elements`**: list only attachments the solicitation explicitly
-   requires. Do not copy the list from the CDC example. Omit the key if nothing is
-   required.
+6. **`required_elements`**: list only attachments the solicitation requires of
+   every proposal. Leave out conditional ones ("if applicable", "as appropriate")
+   and mention them in your notes instead. Do not copy the list from the CDC
+   example. Omit the key if nothing is required.
 7. **`keywords`**: add regex entries for exact, checkable requirements: named
    programs or platforms, required activities, mandated phrases, required
-   attachments. Patterns are lowercase regexes. Keep them specific enough to avoid
-   false matches.
+   attachments. Each pattern must be a phrase that a compliant proposal itself
+   contains. Do not turn an instruction to applicants, such as "list five
+   keywords", into a pattern. Patterns are lowercase regexes. Keep them specific
+   enough to avoid false matches.
 8. **`rfa_context`**: one or two paragraphs summarizing the program's goals, scope
    and anything out of scope, in plain language.
 9. **`reviewer_role`**: describe the reviewer this sponsor uses, for example "an NSF
@@ -181,9 +184,17 @@ a `name`, and it holds only what differs from the base. Rules:
 7. **Map sections.** Use the numbers in the outline the solicitation requires. A
    draft is not attached; the mapping will be corrected from a dry run.
 8. Add `keywords` and `required_elements` only for requirements this solicitation
-   states and the base does not already cover. Do not set `models` or `providers`;
-   the base supplies them.
-9. **Keep the totals right.** The base's `total_points` and `section_totals` carry
+   states and the base does not already cover. A keyword must be a phrase that a
+   compliant proposal itself contains, not an instruction to applicants such as
+   "list five keywords". `required_elements` lists only what every proposal must
+   include; leave out conditional items ("if applicable", "as appropriate") and
+   mention them in your notes. Do not set `models` or `providers`; the base
+   supplies them.
+9. **Describe the program.** Write `rfa_context`: one or two paragraphs on this
+   program's goals, scope and what it does not fund, in plain language. The
+   script adds it after the base's sponsor framing. Write it even when the
+   solicitation adds no criteria.
+10. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
    `section_totals`, repeat the entry of every base group, with its new total, and
@@ -194,6 +205,9 @@ Here is the shape of a reply. The ids and text are invented:
 ```yaml
 extends: agencies/nsf.yaml
 name: "Example program, 2027"
+rfa_context: >
+  The program funds research on teaching practice in rural schools. It does not
+  fund curriculum products without a research design.
 total_points: 100
 section_totals:
   "Intellectual Merit": 60

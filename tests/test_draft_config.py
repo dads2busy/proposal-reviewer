@@ -443,7 +443,7 @@ class TestTraceInAsk(unittest.TestCase):
                 '  - {id: aims, section: "1", name: A, max: 5, look_for: la}\n')
         bad = ('name: C\nextends: agencies/b.yaml\ncriteria_override:\n'
                '  nope: {max: 9}\n')
-        good = 'name: C\nextends: agencies/b.yaml\n'
+        good = 'name: C\nextends: agencies/b.yaml\nrfa_context: Funds X.\n'
         prompts = []
         chat = scripted([f"```yaml\n{bad}```", f"```yaml\n{good}```"], prompts)
         with tempfile.TemporaryDirectory() as d:
@@ -641,7 +641,7 @@ class TestDraftWithBaseValidate(unittest.TestCase):
         base = ('name: Base\nmodels: ["a", "b"]\ncriteria:\n'
                 '  - {id: aims, section: "1", name: A, max: 5, look_for: la}\n')
         bad = GOOD
-        good = 'name: C\nextends: agencies/b.yaml\n'
+        good = 'name: C\nextends: agencies/b.yaml\nrfa_context: Funds X.\n'
         prompts = []
         chat = scripted([f"```yaml\n{bad}```", f"```yaml\n{good}```"], prompts)
         with tempfile.TemporaryDirectory() as d:
@@ -658,9 +658,45 @@ class TestDraftWithBaseValidate(unittest.TestCase):
 
     def test_different_base_is_a_problem(self):
         check = dc.extends_check("agencies/nsf.yaml")
-        self.assertEqual(check({"extends": "agencies/nsf.yaml"}), [])
+        self.assertEqual(check({"extends": "agencies/nsf.yaml",
+                                "rfa_context": "Funds X."}), [])
         self.assertEqual(len(check({"extends": "agencies/nih-research.yaml"})), 1)
         self.assertEqual(len(check({"name": "x"})), 1)
+
+
+    def test_missing_program_context_is_a_problem(self):
+        check = dc.extends_check("agencies/nsf.yaml")
+        for cfg in ({"extends": "agencies/nsf.yaml"},
+                    {"extends": "agencies/nsf.yaml", "rfa_context": "  "}):
+            problems = check(cfg)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("rfa_context", problems[0])
+
+
+class TestDraftPromptRules(unittest.TestCase):
+    def test_conditional_required_element_is_a_warning(self):
+        cfg = good()
+        cfg["required_elements"] = ["Data Management Plan",
+                                    "Mentoring Plan (if applicable)"]
+        errors, warnings = dc.check_config(cfg)
+        self.assertEqual(errors, [])
+        hits = [w for w in warnings if "applies only to some proposals" in w]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("mentoring plan", hits[0])
+
+    def test_unconditional_required_elements_pass(self):
+        cfg = good()
+        cfg["required_elements"] = ["Data Management Plan", "Letters of Support"]
+        _, warnings = dc.check_config(cfg)
+        self.assertFalse([w for w in warnings if "some proposals" in w])
+
+    def test_prompts_carry_the_new_rules(self):
+        draft, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        for prompt in (draft, extend):
+            prompt = " ".join(prompt.split())
+            self.assertIn("a compliant proposal itself contains", prompt)
+            self.assertIn("if applicable", prompt)
+        self.assertIn("Write `rfa_context`", extend)
 
 
 if __name__ == "__main__":

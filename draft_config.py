@@ -72,6 +72,12 @@ DRYRUN_PLACEHOLDER = "[paste dry-run output here]"
 
 # CDC's list. An LLM working from the examples tends to copy it into every new
 # config, and the review then recommends attachments nobody asked for.
+# Attachments a solicitation asks for only in some cases. Listed as required,
+# they make the review tell every applicant to add them.
+_CONDITIONAL = re.compile(r"\b(if applicable|if appropriate|as appropriate|"
+                          r"if needed|as needed|when applicable|where applicable|"
+                          r"optional)\b", re.I)
+
 CDC_REQUIRED = {"data management plan", "letter of support", "letters of support",
                 "organizational chart", "org chart"}
 
@@ -504,6 +510,11 @@ def _check(cfg, base):
                                 f"but its criteria sum to {s}.")
 
     req = {str(r).lower() for r in cfg.get("required_elements") or []}
+    for r in sorted(req):
+        if _CONDITIONAL.search(r):
+            warnings.append(f"required_elements lists {r!r}, which applies only to "
+                            "some proposals. List only what every proposal must "
+                            "include, and mention conditional items in the notes.")
     if req and req == CDC_REQUIRED:
         warnings.append("required_elements matches the CDC example's list. Keep it "
                         "only if this solicitation requires those attachments.")
@@ -545,12 +556,17 @@ def mark_failures(text, trace):
 
 
 def extends_check(base):
-    """A `validate` function for ask_for_config: the reply must extend `base`."""
+    """A `validate` function for ask_for_config: the reply must extend `base`
+    and say what this program is about in its own `rfa_context`."""
     def check(parsed):
-        if isinstance(parsed, dict) and parsed.get("extends") == base:
-            return []
-        return [f"The config must start with `extends: {base}` and list only what "
-                "the solicitation adds, changes or drops."]
+        if not (isinstance(parsed, dict) and parsed.get("extends") == base):
+            return [f"The config must start with `extends: {base}` and list only "
+                    "what the solicitation adds, changes or drops."]
+        if not str(parsed.get("rfa_context") or "").strip():
+            return ["Add `rfa_context`: one or two paragraphs on this program's "
+                    "goals, scope and what it does not fund. The base holds only "
+                    "the sponsor's general framing."]
+        return []
     return check
 
 
@@ -832,6 +848,15 @@ def main():
         print("If any criterion shows `NO` or an implausible word count, run:\n"
               f"  python draft_config.py --revise {shlex.quote(str(out))} "
               f"--proposal {shlex.quote(str(proposal))}")
+    elif base:
+        print("\nNext: read any `check:` lines above, and the \"Trace check "
+              "failures\" and \"Weights we chose\" sections of "
+              f"{notes_path.name}, then dry-run it:\n"
+              f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
+              "--dry-run\n"
+              "If a criterion shows `NO` or an implausible word count, run:\n"
+              f"  python draft_config.py --revise {shlex.quote(str(out))} "
+              "--proposal DRAFT")
     else:
         print("\nNext: check the criteria and points against the solicitation "
               f"(the table is in {notes_path.name}), then dry-run it:\n"
