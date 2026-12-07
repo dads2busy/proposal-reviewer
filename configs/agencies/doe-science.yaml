@@ -1,0 +1,242 @@
+# DOE Office of Science base: the standing merit review criteria and Project Narrative
+# outline for research applications to the DOE Office of Science (SC) Financial
+# Assistance Program, which 10 CFR 605 governs. A solicitation config extends this
+# file and adds only what the funding opportunity changes (extra criteria, page
+# limits, required sections). It is not for DOE funding opportunities outside the
+# Office of Science rule, such as the Genesis Mission RFA (DE-FOA-0003612, see
+# configs/doe-genesis-16a.yaml), which cites 10 CFR 605 only as a governing regulation
+# and publishes its own criteria.
+#
+# SOURCES (retrieved 2026-12-07)
+# - 10 CFR 605.10(d), "Application evaluation and selection", eCFR as amended at
+#   79 FR 76046 (2014-12-19), current version served 2026-12-07:
+#     https://www.ecfr.gov/current/title-10/chapter-II/subchapter-H/part-605
+#   "DOE shall evaluate new and renewal applications based on the following criteria
+#   which are listed in descending order of importance." Criteria (1) to (5): scientific
+#   and/or technical merit or the educational benefits of the project; appropriateness
+#   of the proposed method or approach; competency of applicant's personnel and
+#   adequacy of proposed resources; reasonableness and appropriateness of the proposed
+#   budget; other factors set forth in a notice or solicitation.
+# - DE-FOA-0003600, "FY 2026 Continuation of Solicitation for the Office of Science
+#   Financial Assistance Program", Amendment 000001 (issued 2025-09-30, open to
+#   2026-09-30, Assistance Listing 81.049):
+#     https://science.osti.gov/-/media/grants/pdf/foas/2026/DE-FOA-0003600-000001.pdf
+#   Section IV, Project Narrative (suggested organization); Section VI.B, Review
+#   Criteria and the questions given to merit reviewers. The confirming phrase is
+#   "listed in descending order of importance, as found in 10 CFR 605.10 (d), the
+#   Office of Science Financial Assistance Program Rule".
+# - DE-FOA-0003602, "Early Career Research Program (ECRP)", NOFO type Initial
+#   (issued 2026-03-03):
+#     https://science.osti.gov/-/media/grants/pdf/foas/2026/DE-FOA-0003602.pdf
+#   Same Project Narrative outline and criteria wording, with two added criteria.
+# - DE-FOA-0003673, "Genesis Mission Graduate Fellowship Pilot", Part 1 version 4.1
+#   (modification 000001, 2026-10-28), read for the detection phrase only. It cites
+#   10 CFR 605.10(d), so this base detects it, but its outline and criteria are those
+#   of a fellowship pilot; a child config should replace the outline and drop criteria
+#   that do not apply:
+#     https://science.osti.gov/-/media/grants/pdf/foas/2027/DEFOA0003673000001.pdf
+# - DE-FOA-0003612-000003, "The Genesis Mission: Transforming Science and Energy with
+#   AI", read to confirm that this base must not claim it: it names the rule only in
+#   its list of governing regulations ("10 C.F.R. § 605 (2014)").
+#
+# WEIGHTS ARE OURS. 10 CFR 605.10(d) ranks the criteria in descending order of
+# importance and publishes no points, and neither FOA gives any. We follow that order:
+# scientific and/or technical merit 40, appropriateness of the method or approach 35,
+# competency of personnel and adequacy of resources 25. The 40/35/25 split is our
+# reading of "descending order", with the gaps kept modest because the rule does not
+# say how far apart the criteria are. Within a criterion the points follow the
+# questions the FOAs give to merit reviewers. Read subtotals as relative emphasis. A
+# solicitation that publishes weights overrides ours with `criteria_override`.
+#
+# OMITTED CRITERIA (scored from documents this engine does not read):
+# - "Reasonableness and Appropriateness of the Proposed Budget" (605.10(d)(4)) is
+#   scored from the budget and budget justification, a separate volume. A solicitation
+#   config may add it if the narrative carries the budget.
+# - "Appropriateness of the Data Management and Sharing Plan" (listed by DE-FOA-0003600
+#   as a fifth criterion) is scored from Appendix 4, not from the Project Narrative.
+# - Program policy factors and the responsiveness review are applied by DOE staff.
+#
+# SECTION IDS are namespaced ("doe.background", "doe.objectives", "doe.progress",
+# "doe.methods", "doe.timetable") so they cannot collide with the numbered headings of
+# a proposal. They follow the Project Narrative organization the FOAs suggest:
+# Background/Introduction, Project Objectives, Progress Report (renewals only),
+# Proposed Research and Methods. Timetable of Activities is a heading in several
+# program-specific instructions and the FOAs ask for a timeline of major activities, so
+# it is mapped as well and ends the methods text. The personnel and resources criteria
+# read the whole document (`section: "*"`), as do innovation and likelihood of results,
+# which draw on the entire narrative.
+#
+# DEFAULT INPUT. A 15-page narrative is roughly 50k characters, so the section cap and
+# context window are raised from the defaults, as in the NSF and NIH bases. The
+# bibliography is Appendix 1 of the application; the stop marker cuts at that heading.
+
+name: "DOE Office of Science research application (10 CFR 605.10 merit review)"
+total_points: 100
+reviewer_role: >
+  a DOE Office of Science merit reviewer evaluating a research application against
+  the criteria of 10 CFR 605.10(d), judging each criterion on the narrative text
+  rather than against other applications
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+stop_marker: "# Appendix 1"
+
+max_section_chars: 64000
+num_ctx: 32768
+
+rfa_context: >
+  The DOE Office of Science evaluates applications through scientific merit review
+  (peer review) against the criteria of 10 CFR 605.10(d), which are listed in
+  descending order of importance: scientific and/or technical merit of the project;
+  appropriateness of the proposed method or approach; competency of the applicant's
+  personnel and adequacy of proposed resources; reasonableness and appropriateness of
+  the proposed budget; and any other factors the solicitation sets. The Project
+  Narrative comprises the research plan. It should contain enough background material
+  in the Introduction to demonstrate sufficient knowledge of the state of the science,
+  devote the major part to a description and justification of the proposed project,
+  include a timeline for the major activities, and indicate which project personnel
+  will be responsible for which activities. Judge only the narrative provided; the
+  budget and budget justification, biographical sketches, current and pending support,
+  facilities and resources, data management and sharing plan and letters are separate
+  documents that are not shown.
+
+heading_patterns:
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?(?:Background\s*/\s*Introduction|Background and Introduction|Introduction|Background)[*\s]*$', id: "doe.background"}
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?(?:Project\s+)?Objectives[*\s]*$', id: "doe.objectives"}
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?Progress Report[*\s]*$', id: "doe.progress"}
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?(?:Proposed\s+)?Research and Methods[*\s]*$', id: "doe.methods"}
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?Timetable of Activities[*\s]*$', id: "doe.timetable"}
+
+section_groups: {}
+
+section_totals:
+  "Scientific and/or technical merit": 40
+  "Appropriateness of the method or approach": 35
+  "Competency of personnel and adequacy of resources": 25
+
+criteria:
+  # 10 CFR 605.10(d)(1): scientific and/or technical merit
+  - id: doe.merit-innovation
+    section: "*"
+    group: "Scientific and/or technical merit"
+    name: "Merit: scientific innovation and comparison with other efforts"
+    max: 15
+    points_basis: ours
+    source: "What is the scientific innovation of the proposed research?"
+    look_for: >
+      The scientific innovation of the proposed research. How the proposed work compares
+      with other efforts in its field, both in terms of scientific and/or technical
+      merit and originality.
+
+  - id: doe.merit-impact
+    section: "doe.background"
+    group: "Scientific and/or technical merit"
+    name: "Merit: impact on the direction of the field"
+    max: 15
+    points_basis: ours
+    source: "How might the results of the proposed work impact the direction, progress, and thinking in relevant scientific fields of research?"
+    look_for: >
+      How the results of the proposed work might impact the direction, progress, and
+      thinking in relevant scientific fields of research. The importance and relevance
+      of the proposed work, with a review of the relevant literature and any prior
+      research that demonstrates sufficient knowledge of the state of the science.
+
+  - id: doe.merit-likelihood
+    section: "*"
+    group: "Scientific and/or technical merit"
+    name: "Merit: likelihood of achieving valuable results"
+    max: 10
+    points_basis: ours
+    source: "What is the likelihood of achieving valuable results?"
+    look_for: >
+      The likelihood of achieving valuable results. A clear, concise statement of the
+      specific objectives or aims of the proposed project. For renewal applications
+      only, whether the proposed work is an appropriate outgrowth of, continuation to,
+      or successor of the currently supported research, with a description of the
+      results of the work accomplished during the current project period.
+
+  # 10 CFR 605.10(d)(2): appropriateness of the proposed method or approach
+  - id: doe.approach-feasibility
+    section: "doe.methods"
+    group: "Appropriateness of the method or approach"
+    name: "Approach: logic and feasibility, with a timeline"
+    max: 12
+    points_basis: ours
+    source: "How logical and feasible are the research approaches?"
+    look_for: >
+      How logical and feasible the research approaches are. A timeline for the major
+      activities of the proposed project that shows the time at which each activity will
+      take place, with no ambiguity about the timing.
+
+  - id: doe.approach-justified
+    section: "doe.methods"
+    group: "Appropriateness of the method or approach"
+    name: "Approach: justified methods and valid conclusions"
+    max: 13
+    points_basis: ours
+    source: "Are the conceptual framework, methods, and analyses well justified, adequately developed, and likely to lead to scientifically valid conclusions?"
+    look_for: >
+      Whether the conceptual framework, methods, and analyses are well justified,
+      adequately developed, and likely to lead to scientifically valid conclusions.
+      Whether the proposed research employs innovative concepts or methods. The
+      hypotheses to be tested, if any, and details of the methods to be used, including
+      the integration of experiments with theoretical and computational research
+      efforts.
+
+  - id: doe.approach-risk
+    section: "doe.methods"
+    group: "Appropriateness of the method or approach"
+    name: "Approach: potential problems and alternative strategies"
+    max: 10
+    points_basis: ours
+    source: "Does the applicant recognize significant potential problems and consider alternative strategies?"
+    look_for: >
+      Whether the applicant recognizes significant potential problems and considers
+      alternative strategies. Whether the proposed research is aligned with the
+      published priorities identified or incorporated by reference in the solicitation.
+
+  # 10 CFR 605.10(d)(3): competency of personnel and adequacy of resources
+  - id: doe.personnel
+    section: "*"
+    group: "Competency of personnel and adequacy of resources"
+    name: "Personnel: qualifications and assigned responsibilities"
+    max: 15
+    points_basis: ours
+    source: "How well qualified is the research team to carry out the proposed research?"
+    look_for: >
+      How well qualified the research team is to carry out the proposed research. Which
+      project personnel will be responsible for which activities, with no ambiguity
+      about who will perform particular parts of the project. For renewal applications
+      only, the past performance and potential of the research team. The biographical
+      sketches are not shown, so judge only what the narrative states.
+
+  - id: doe.resources
+    section: "*"
+    group: "Competency of personnel and adequacy of resources"
+    name: "Resources: environment, facilities and unique capabilities"
+    max: 10
+    points_basis: ours
+    source: "Are the research environment and facilities adequate for performing the research?"
+    look_for: >
+      Whether the research environment and facilities are adequate for performing the
+      research. Whether the proposed work takes advantage of unique facilities and
+      capabilities. The facilities and resources appendix is not shown, so judge only
+      what the narrative states.
+
+keywords:
+  - {pattern: "background|introduction", category: "Project Narrative", label: "Background/Introduction"}
+  - {pattern: "project objectives|objectives", category: "Project Narrative", label: "Project Objectives"}
+  - {pattern: "research and methods", category: "Project Narrative", label: "Proposed Research and Methods"}
+  - {pattern: "timetable|timeline", category: "Project Narrative", label: "timeline of major activities"}
+  - {pattern: "hypothes[ie]s", category: "Review elements", label: "hypotheses to be tested"}
+  - {pattern: "alternative (strateg|approach)|potential (problems|pitfalls)", category: "Review elements", label: "problems and alternative strategies"}
+  - {pattern: "public infrastructure", category: "Required statements", label: "public infrastructure (Buy America) statement"}
+  - {pattern: "artificial intelligence|\\bai\\b|machine learning", category: "Required statements", label: "AI tool or AI/ML disclosure"}

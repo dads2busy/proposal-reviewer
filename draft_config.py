@@ -99,6 +99,15 @@ SPONSORS = [
                 r"(?=.*Activity Code\s+(?:R01|R03|R15|R16|R21|R33|R34|R36|R61|RF1"
                 r"|RC[124]|RL[12])\b)",
      "label": "NIH"},
+    {"base": "agencies/doe-science.yaml",
+     # DE-FOA numbers or the department name propose it. Confirm needs the Office of
+     # Science and the merit review citation "10 CFR 605.10 (d)" that its NOFOs carry.
+     # An RFA that names 10 CFR 605 only among its governing regulations (the Genesis
+     # Mission RFA, DE-FOA-0003612) cites no 605.10(d), so it is not claimed.
+     "propose": r"\bDE-FOA-\d{7}\b|Department of Energy",
+     "confirm": r"(?s)(?=.*Office of Science)"
+                r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))",
+     "label": "DOE Office of Science"},
 ]
 PROPOSE_CHARS = 20000
 

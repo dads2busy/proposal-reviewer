@@ -17,6 +17,8 @@ NSF_CONFIRM = ("All NSF proposals are evaluated through use of the two National 
 NIH_FRAMEWORK = ("Factor 1. Importance of the Research (Significance and "
                  "Innovation)")
 
+DOE_CONFIRM = "as found in 10 CFR 605.10 (d), the Office of Science Financial Assistance Rule."
+
 BASES = {
     "nsf": {
         "path": "agencies/nsf.yaml",
@@ -65,6 +67,26 @@ BASES = {
             "PA-25-301: NIH Research Project Grant (Parent R01)\nNational "
             "Institutes of Health\nActivity Code R01\nSignificance, Investigator(s), "
             "Innovation, Approach, Environment.",
+        ],
+    },
+    "doe": {
+        "path": "agencies/doe-science.yaml",
+        "label": "DOE Office of Science",
+        "detected": [
+            "DE-FOA-0003600: FY 2026 Continuation of Solicitation, Office of "
+            "Science\nU.S. Department of Energy\n" + DOE_CONFIRM,
+            "DE-FOA-0003602: Early Career Research Program (ECRP)\nU.S. Department "
+            "of Energy\n" + DOE_CONFIRM,
+        ],
+        "unconfirmed": [
+            # Real 16A RFA: Office of Science named, 10 CFR 605 listed only as a
+            # governing regulation.
+            "DE-FOA-0003612: The Genesis Mission\nU.S. Department of Energy, Office "
+            "of Science\nOffice of Science Financial Assistance Program Rule, "
+            "codified at 10 C.F.R. § 605 (2014).",
+            # Not Office of Science: no 605.10(d) citation.
+            "DE-FOA-0003500: Advanced Research Projects\nU.S. Department of Energy\n"
+            "Applications are reviewed under the criteria in this announcement.",
         ],
     },
 }
@@ -281,6 +303,84 @@ class TestNih(unittest.TestCase):
             self.assertNotIn(outside, body, c["id"])
             self.assertNotIn("Aims text", body, c["id"])
         self.assertEqual(seen, set(want))
+
+
+class TestDoe(unittest.TestCase):
+    def test_doe_passes_check_base(self):
+        check_passes(self, "doe")
+
+    def test_doe_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "doe")
+
+    def test_doe_detected(self):
+        detected(self, "doe")
+
+    def test_doe_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "doe")
+
+    def test_no_other_base_claims_doe_fixtures(self):
+        no_other_base_claims(self, "doe")
+
+    def test_doe_weights_are_ours_in_descending_order_and_budget_omitted(self):
+        cfg = load_base("doe")
+        totals = {}
+        for c in cfg["criteria"]:
+            self.assertEqual(c["points_basis"], "ours")
+            totals[c["group"]] = totals.get(c["group"], 0) + c["max"]
+            self.assertNotIn("budget", c["name"].lower())
+        self.assertEqual(cfg["section_totals"], totals)
+        # 10 CFR 605.10(d) lists the criteria in descending order of importance.
+        self.assertEqual(list(totals.values()), sorted(totals.values(), reverse=True))
+        self.assertEqual(sum(totals.values()), 100)
+
+    def test_doe_criterion_sections_have_heading_patterns_or_are_whole(self):
+        cfg = load_base("doe")
+        ids = {h["id"] for h in cfg["heading_patterns"]}
+        for c in cfg["criteria"]:
+            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
+
+    def test_doe_heading_patterns(self):
+        import re
+        pats = {h["id"]: h["pattern"] for h in load_base("doe")["heading_patterns"]}
+        for hid, good in (
+                ("doe.background", ["## Background/Introduction", "# Introduction",
+                                    "**A. Background / Introduction**"]),
+                ("doe.objectives", ["## Project Objectives", "# Objectives"]),
+                ("doe.progress", ["## Progress Report"]),
+                ("doe.methods", ["## Proposed Research and Methods",
+                                 "# 3. Research and Methods"]),
+                ("doe.timetable", ["## Timetable of Activities"])):
+            for line in good:
+                self.assertTrue(re.search(pats[hid], line), (hid, line))
+        self.assertFalse(re.search(pats["doe.methods"], "Research and Methods. We"))
+        self.assertFalse(re.search(pats["doe.background"], "The background of this"))
+        self.assertFalse(re.search(pats["doe.objectives"], "Objectives 1 and 2 follow"))
+
+    def test_doe_sections_resolve_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["doe"]["path"], "name": "x"})
+        md = ("# 1 Overview\nOverview text.\n\n# 2 Narrative\nLead-in.\n\n"
+              "## Background/Introduction\nLiterature text.\n\n"
+              "## Project Objectives\nAims text.\n\n"
+              "## Proposed Research and Methods\nDesign text.\n\n"
+              "### 2.1 Task one\nTask text.\n\n"
+              "## Timetable of Activities\nSchedule text.\n\n"
+              "# 3 Team\nTeam text.\n\n# Appendix 1: Bibliography\nRef.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        want = {"doe.background": ("Literature text", "Design text"),
+                "doe.methods": ("Design text", "Literature text")}
+        seen = set()
+        for c in cfg["criteria"]:
+            if c["section"] == "*":
+                continue
+            seen.add(c["section"])
+            body, _ = pr.get_body(sections, md, c["section"])
+            inside, outside = want[c["section"]]
+            self.assertIn(inside, body, c["id"])
+            self.assertNotIn(outside, body, c["id"])
+            self.assertNotIn("Schedule text", body, c["id"])
+        self.assertEqual(seen, set(want))
+        self.assertIn("Overview text", sections["1"]["body"])
 
 
 if __name__ == "__main__":
