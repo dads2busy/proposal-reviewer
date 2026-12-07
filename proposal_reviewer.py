@@ -127,8 +127,19 @@ def clean_heading(raw: str) -> str:
     return raw.replace("\\", "").strip()
 
 
-# A table-of-contents entry as pandoc writes it: `[TA3. Interop ...](#ta3-interop)`.
-_TOC_LINK = re.compile(r"^\[[^\]]*\]\(#[^)]*\)\s*$")
+def _toc_link(lines, i):
+    """Whether line `i` opens a table-of-contents link as pandoc writes it,
+    `[TA3. Interop ... 12](#_Toc123)`, which a long entry wraps over several
+    lines. An underlined heading, `[4. Technical Plan]{.underline}`, links
+    nowhere and is not one."""
+    if not lines[i].lstrip().startswith("["):
+        return False
+    for ln in lines[i:i + 4]:
+        if not ln.strip():
+            return False
+        if "](#" in ln:
+            return True
+    return False
 
 
 def parse_sections(md: str, heading_patterns=None) -> dict:
@@ -151,7 +162,7 @@ def parse_sections(md: str, heading_patterns=None) -> dict:
     for i, ln in enumerate(lines):
         # Config-supplied headings, checked first so a proposal with unnumbered
         # headings can still be addressed section by section.
-        if custom and "...." not in ln and not _TOC_LINK.match(ln.strip()):
+        if custom and "...." not in ln and not _toc_link(lines, i):
             stripped = ln.strip()
             hit = next((sid for rx, sid in custom if rx.search(stripped)), None)
             if hit:

@@ -1015,6 +1015,19 @@ class TestTocLinksAreNotHeadings(unittest.TestCase):
         secs = parse_sections(doc, [{"pattern": r"^[#*\s\[]*TA3\.\s", "id": "4.3"}])
         self.assertEqual(secs["4.3"]["body"], "Real TA3 text.")
 
+    def test_pattern_skips_a_wrapped_contents_link(self):
+        from proposal_reviewer import parse_sections
+        doc = ("[TA3. Interop procedures \\*\\*3 pages\n[12](#_Toc1)](#_Toc1)\n\n"
+               "# 1 Aims\nText.\n**TA3. Interop procedures**\nReal TA3 text.\n")
+        secs = parse_sections(doc, [{"pattern": r"^[#*\s\[]*TA3\.\s", "id": "4.3"}])
+        self.assertEqual(secs["4.3"]["body"], "Real TA3 text.")
+
+    def test_underlined_heading_still_matches(self):
+        from proposal_reviewer import parse_sections
+        doc = "[4. Technical Plan]{.underline}\nPlan text.\n"
+        secs = parse_sections(doc, [{"pattern": r"^[#*\s\[]*4\.\s*Technical Plan", "id": "4"}])
+        self.assertEqual(secs["4"]["body"], "Plan text.")
+
 
 if __name__ == "__main__":
     unittest.main()
