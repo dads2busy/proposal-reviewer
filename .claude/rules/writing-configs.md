@@ -103,11 +103,13 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   to headings that carry no usable number of their own, so a proposal whose outline is
   unnumbered ("TA1. Digital Twins") can still be scored section by section instead of
   collapsing to `section: "*"`. Checked before the numbered passes; TOC lines (containing
-  `....`) are skipped. Make the patterns fussy — a loose `^TA4\.` also matches subtask
+  `....`) and table-of-contents links (`[TA1. ...](#ta1)`) are skipped. Make the patterns fussy — a loose `^TA4\.` also matches subtask
   labels and padded table cells, and only the FIRST match wins, so a stray hit early in the
   document silently anchors the section in the wrong place. Verify with `--dry-run`.
 - `max_section_chars` (optional): per-criterion cap on section text sent to the model.
-  Defaults to 14000. Raise it when `--dry-run` flags `⚠ TRUNCATED`.
+  Defaults to 14000. Raise it when `--dry-run` flags `⚠ TRUNCATED`. `draft_config.py`
+  given `--proposal` raises it (and `num_ctx`) itself to hold the largest section a
+  criterion maps to, with a `check:` line; whole-document criteria are left out.
 - `num_ctx` (optional): Ollama context window, default 16384 tokens. Raise it *with*
   `max_section_chars` — at roughly 4 chars/token a section that fits the cap but
   overflows the window is dropped by the model instead of by us, which looks like a

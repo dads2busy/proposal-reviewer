@@ -971,5 +971,50 @@ class TestTemplateAndPatternRules(unittest.TestCase):
         self.assertIn("'^[#*\\s]*TA1\\.\\s'", revise)
 
 
+
+class TestFitCap(unittest.TestCase):
+    DOC = "# 1 Aims\n" + "a" * 30000 + "\n\n# 2 Plan\nShort.\n"
+
+    def run_fit(self, cfg_text):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.md"
+            p.write_text(self.DOC)
+            return dc.fit_cap(cfg_text, p)
+
+    def test_cap_and_context_raised_to_fit_the_largest_section(self):
+        cfg = ("name: C\ncriteria:\n"
+               "  - {section: \"1\", name: A, max: 5, look_for: x}\n")
+        text, note = self.run_fit(cfg)
+        loaded = yaml.safe_load(text)
+        self.assertEqual(loaded["max_section_chars"], 32000)
+        self.assertNotIn("num_ctx", loaded)  # the default 16384 holds 32000 chars
+        self.assertIn("raised from 14000 to 32000", note)
+
+    def test_a_small_context_is_raised_too(self):
+        cfg = ("name: C\nnum_ctx: 8192\ncriteria:\n"
+               "  - {section: \"1\", name: A, max: 5, look_for: x}\n")
+        text, note = self.run_fit(cfg)
+        self.assertEqual(yaml.safe_load(text)["num_ctx"], 16384)
+        self.assertIn("num_ctx raised from 8192", note)
+
+    def test_whole_document_criteria_do_not_raise_the_cap(self):
+        cfg = ("name: C\ncriteria:\n"
+               "  - {section: \"*\", group: G, name: A, max: 5, look_for: x}\n"
+               "  - {section: \"2\", name: B, max: 5, look_for: x}\n")
+        text, note = self.run_fit(cfg)
+        self.assertIsNone(note)
+        self.assertEqual(text, cfg)
+
+
+class TestTocLinksAreNotHeadings(unittest.TestCase):
+    def test_pattern_skips_a_contents_link(self):
+        from proposal_reviewer import parse_sections
+        doc = ("[TA3. Interop procedures](#ta3)\n\n# 1 Aims\nText.\n"
+               "**TA3. Interop procedures**\nReal TA3 text.\n")
+        secs = parse_sections(doc, [{"pattern": r"^[#*\s\[]*TA3\.\s", "id": "4.3"}])
+        self.assertEqual(secs["4.3"]["body"], "Real TA3 text.")
+
+
 if __name__ == "__main__":
     unittest.main()

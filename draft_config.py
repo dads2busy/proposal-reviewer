@@ -54,7 +54,7 @@ import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
                                cut_at_stop_marker, dry_run, extract_text,
-                               parse_sections, resolve_group)
+                               get_body, parse_sections, resolve_group)
 
 REPO = Path(__file__).resolve().parent
 PROMPT_DOC = REPO / "docs" / "new-config-prompt.md"
@@ -697,6 +697,48 @@ def fix_total(text):
                  "every weight was chosen by the model")
 
 
+def _set_top(text, key, value):
+    line = f"{key}: {value}"
+    if re.search(rf"(?m)^{key}\s*:.*$", text):
+        return re.sub(rf"(?m)^{key}\s*:.*$", line, text, count=1)
+    if re.search(r"(?m)^name\s*:.*$", text):
+        return re.sub(r"(?m)^(name\s*:.*)$", r"\1\n" + line, text, count=1)
+    return text.rstrip("\n") + "\n" + line + "\n"
+
+
+def fit_cap(text, proposal):
+    """`text` with `max_section_chars` raised to hold the largest section a
+    criterion maps to, and `num_ctx` raised to match, plus a note; or (text,
+    None) when every mapped section fits.
+
+    Whole-document criteria are left out: they are truncated by design on a long
+    draft, and the cure is to split them, not to send the whole proposal."""
+    try:
+        cfg = merged_from_text(text)
+    except (yaml.YAMLError, config_loader.ConfigError):
+        return text, None
+    if not isinstance(cfg, dict):
+        return text, None
+    full = cut_at_stop_marker(extract_text(proposal), cfg.get("stop_marker"))
+    sections = parse_sections(full, cfg.get("heading_patterns"))
+    sizes = [len(get_body(sections, full, c.get("section"))[0])
+             for c in cfg.get("criteria") or []
+             if isinstance(c, dict) and str(c.get("section")) not in ("*", "all", "")]
+    cap = int(cfg.get("max_section_chars", DEFAULT_MAX_SECTION_CHARS))
+    need = max(sizes, default=0)
+    if need <= cap:
+        return text, None
+    new_cap = -(-need // 4000) * 4000
+    text = _set_top(text, "max_section_chars", new_cap)
+    note = f"max_section_chars raised from {cap} to {new_cap}, to hold the largest mapped section ({need:,} chars)"
+    ctx = int(cfg.get("num_ctx", DEFAULT_NUM_CTX))
+    ctx_need = -(-(new_cap // 4 + 2500) // 8192) * 8192
+    if ctx < ctx_need:
+        text = _set_top(text, "num_ctx", ctx_need)
+        note += f"; num_ctx raised from {ctx} to {ctx_need} to fit it"
+    return text, note
+
+
 def extends_check(base):
     """A `validate` function for ask_for_config: the reply must extend `base`
     and say what this program is about in its own `rfa_context`."""
@@ -1018,6 +1060,10 @@ def main():
             sys.exit(f"{e.args[0]}\nThe last reply is in {raw}.")
         sys.exit(str(e))
 
+    if proposal:
+        text, cap_note = fit_cap(text, proposal)
+        if cap_note:
+            warnings = warnings + [cap_note]
     if revising:
         backup = out.with_name(out.name + ".bak")
         shutil.copyfile(out, backup)
@@ -1034,6 +1080,13 @@ def main():
     if proposal:
         report, _ = run_dry_run(merged_from_text(text), proposal)
         print(f"\nDry run against {proposal.name}:\n\n{report}")
+        unread = re.search(r"(?m)^Sections no criterion reads.*$", report)
+        if unread:
+            with notes_path.open("a") as f:
+                f.write("\n## Sections no criterion reads\n\n"
+                        f"From the dry run against {proposal.name}: {unread.group(0)}\n\n"
+                        "Check that each holds nothing a criterion asks about, "
+                        "such as references or front matter.\n")
         print("If any criterion shows `NO` or an implausible word count, run:\n"
               f"  python draft_config.py --revise {shlex.quote(str(out))} "
               f"--proposal {shlex.quote(str(proposal))}")

@@ -127,6 +127,10 @@ def clean_heading(raw: str) -> str:
     return raw.replace("\\", "").strip()
 
 
+# A table-of-contents entry as pandoc writes it: `[TA3. Interop ...](#ta3-interop)`.
+_TOC_LINK = re.compile(r"^\[[^\]]*\]\(#[^)]*\)\s*$")
+
+
 def parse_sections(md: str, heading_patterns=None) -> dict:
     """Map numbered heading IDs (1.1, 2.3, ...) to body text. Unnumbered
     subheadings fold into the preceding numbered section.
@@ -147,7 +151,7 @@ def parse_sections(md: str, heading_patterns=None) -> dict:
     for i, ln in enumerate(lines):
         # Config-supplied headings, checked first so a proposal with unnumbered
         # headings can still be addressed section by section.
-        if custom and "...." not in ln:
+        if custom and "...." not in ln and not _TOC_LINK.match(ln.strip()):
             stripped = ln.strip()
             hit = next((sid for rx, sid in custom if rx.search(stripped)), None)
             if hit:
