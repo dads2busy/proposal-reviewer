@@ -1,0 +1,47 @@
+# Practice proposal: a fictional NSF STEM K-12 project
+
+`proposal.md` is an invented Project Description for the NSF STEM K-12 program
+(solicitation NSF 25-545). The project (Creek Signals, a middle school unit on
+watershed data with an AI data partner), the university, the school district, the
+nature center, the people, the data, the award numbers and most of the references
+are made up. A few references are to published work in the learning sciences.
+
+It follows the PAPPG layout that the NSF base config expects: free-form sections
+with `#` headings, a section headed `Broader Impacts` on its own line, a section
+headed `Results from Prior NSF Support`, and a final `# References Cited` that the
+config's `stop_marker` cuts off. The Project Description is about 41,000 characters,
+roughly 15 pages. It works with `configs/agencies/nsf.yaml` unchanged, and the
+repo's tests use it to check that base.
+
+## Dry run
+
+From the repo:
+
+    python proposal_reviewer.py examples/nsf-practice/proposal.md \
+        --config configs/agencies/nsf.yaml --dry-run
+
+All ten criteria should show `found: yes` and none `⚠ TRUNCATED`. The five
+Intellectual Merit criteria read the whole Project Description (`*`); the five
+Broader Impacts criteria read the `nsf.bi` section. `nsf.prior` is listed among the
+sections no criterion reads, which is expected: the base maps it only so that it
+ends the Broader Impacts section.
+
+To review it, follow exercise 1 of the [IGoR practice kit](../igor-practice/README.md)
+with this proposal and config:
+
+    bash run_review.sh examples/nsf-practice/proposal.md configs/agencies/nsf.yaml \
+        --outdir ~/reviews/practice-nsf
+
+## Known weaknesses
+
+These were written into the proposal. We have not yet run a full review of it, so
+the table does not say which of them a review catches.
+
+| Weakness | Where |
+|---|---|
+| No comparison group, so the design describes change within the unit but cannot estimate its effect (the proposal says so) | Analysis |
+| The adapted assessment has no reliability evidence yet | Data sources |
+| The server for the AI partner is provided free for two years; Year 3 is not covered | Project Team and Resources |
+| Advisory board members are described by role, not named | Evaluation |
+| The practice guide has no measure of its own use | Broader Impacts |
+| Two of three PIs have no prior NSF support to report | Results from Prior NSF Support |

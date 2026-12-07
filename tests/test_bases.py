@@ -4,6 +4,9 @@ Each base adds a row to BASES (its path and short excerpts of real solicitations
 and four test methods that call the helpers below. The excerpts are under 200
 characters; agency documents themselves are never committed.
 """
+import contextlib
+import io
+import re
 import unittest
 
 import yaml
@@ -763,6 +766,46 @@ class TestRwjf(unittest.TestCase):
         text = [t for t in OTHER_SPONSORS if "Robert Wood Johnson" in t][0]
         self.assertIsNone(dc.detect_sponsor(text, mine)[0])
         self.assertIsNone(dc.detect_sponsor(text)[0])
+
+
+class TestEveryConfig(unittest.TestCase):
+    def test_every_config_dry_runs(self):
+        """Every config and base loads and dry-runs. The NSF and NIH bases run
+        against their fictional proposals and must find every section untruncated;
+        the rest run against the IGoR practice proposal and need only not raise."""
+        examples = cl.CONFIGS_DIR.parent / "examples"
+        fixtures = {
+            "nsf.yaml": examples / "nsf-practice" / "proposal.md",
+            "nih-research.yaml": examples / "nih-practice" / "proposal.md",
+        }
+        default = examples / "igor-practice" / "proposal.md"
+        paths = sorted(cl.CONFIGS_DIR.glob("*.yaml")) + sorted(
+            (cl.CONFIGS_DIR / "agencies").glob("*.yaml"))
+        self.assertGreater(len(paths), 10)
+        for path in paths:
+            with self.subTest(config=path.name):
+                cfg = cl.load_config(path)
+                if not cfg.get("criteria"):
+                    # A criteria-less base runs only under a child that adds the
+                    # solicitation's criteria; dry-run it under a minimal one.
+                    cfg = cl.resolve_extends({
+                        "extends": f"agencies/{path.name}",
+                        "name": f"Minimal {path.stem} child",
+                        "criteria": [{"id": "x.whole", "section": "*", "max": 10,
+                                      "name": "Whole document", "look_for": "Any."}]})
+                fixture = fixtures.get(path.name) if path.parent.name == "agencies" else None
+                whole = pr.extract_text(fixture or default)
+                text = pr.cut_at_stop_marker(whole, cfg.get("stop_marker"))
+                sections = pr.parse_sections(text, cfg.get("heading_patterns"))
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    pr.dry_run(cfg, sections, text, keyword_text=whole)
+                if fixture:
+                    rows = out.getvalue().splitlines()
+                    self.assertFalse([r for r in rows if re.match(r"^ *[^ ]+ +NO +", r)],
+                                     out.getvalue())
+                    self.assertNotIn("TRUNCATED", out.getvalue())
+                    self.assertTrue([r for r in rows if re.match(r"^ *[^ ]+ +yes +", r)])
 
 
 if __name__ == "__main__":
