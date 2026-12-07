@@ -808,9 +808,6 @@ class TestEveryConfig(unittest.TestCase):
                     self.assertTrue([r for r in rows if re.match(r"^ *[^ ]+ +yes +", r)])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestAttachmentMappings(unittest.TestCase):
     def _crits(self, path):
@@ -839,3 +836,76 @@ class TestAttachmentMappings(unittest.TestCase):
     def test_arpa_h_keeps_whole_document(self):
         crits = self._crits("agencies/arpa-h.yaml")
         self.assertTrue(all(c.get("section") == "*" for c in crits.values()))
+
+
+def _fixture_dry_run(cfg, fixture):
+    whole = pr.extract_text(cl.CONFIGS_DIR.parent / "examples" / fixture / "proposal.md")
+    text = pr.cut_at_stop_marker(whole, cfg.get("stop_marker"))
+    sections = pr.parse_sections(text, cfg.get("heading_patterns"))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        pr.dry_run(cfg, sections, text, keyword_text=whole)
+    return out.getvalue(), sections, text
+
+
+class TestListedSectionsOnFixtures(unittest.TestCase):
+    """A criterion with several `sections`, found in a committed fictional proposal."""
+
+    def _rows(self, out, name):
+        return [l for l in out.splitlines() if f"{name} (/" in l]
+
+    def test_nsf_merit_over_two_sections(self):
+        cfg = cl.resolve_extends({
+            "extends": "agencies/nsf.yaml", "name": "NSF child",
+            "criteria_override": {"nsf.im-plan": {
+                "sections": ["nsf.bi", "nsf.prior"], "group": "Intellectual Merit"}}})
+        crit = [c for c in cfg["criteria"] if c["id"] == "nsf.im-plan"][0]
+        self.assertNotIn("section", crit)
+        self.assertEqual(cl.section_errors(crit, "x"), [])
+        out, _, _ = _fixture_dry_run(cfg, "nsf-practice")
+        rows = self._rows(out, crit["name"])
+        self.assertEqual(len(rows), 2, out)
+        self.assertTrue(rows[0].lstrip().startswith("nsf.bi "), rows[0])
+        self.assertTrue(rows[0].rstrip().endswith("[1/2]"), rows[0])
+        self.assertTrue(rows[1].lstrip().startswith("nsf.prior "), rows[1])
+        self.assertTrue(rows[1].rstrip().endswith("[2/2]"), rows[1])
+        for r in rows:
+            self.assertTrue(re.match(r"^ *[^ ]+ +yes +", r), r)
+        # Both sections fit the 64,000-char cap together: one call for the pair.
+        self.assertIn(f"  {crit['name']}: 2 sections in 1 calls\n", out)
+        self.assertIn(f"Model calls per model: {len(cfg['criteria'])}\n", out)
+        self.assertNotIn("TRUNCATED", out)
+
+    def test_nih_significance_and_approach(self):
+        cfg = cl.resolve_extends({
+            "extends": "agencies/nih-research.yaml", "name": "NIH child",
+            "max_section_chars": 20000,
+            "criteria_override": {"nih.significance-importance": {
+                "sections": {"nih.significance": 2, "nih.approach": 1}}}})
+        crit = [c for c in cfg["criteria"]
+                if c["id"] == "nih.significance-importance"][0]
+        out, sections, text = _fixture_dry_run(cfg, "nih-practice")
+        rows = self._rows(out, crit["name"])
+        self.assertEqual(len(rows), 2, out)
+        self.assertTrue(rows[0].rstrip().endswith("[1/2]"))
+        self.assertIn("[2/2]", rows[1])
+        for r in rows:
+            self.assertTrue(re.match(r"^ *[^ ]+ +yes +", r), r)
+        # At a 20,000 cap the two sections cannot share a call.
+        self.assertIn(f"  {crit['name']}: 2 sections in 2 calls\n", out)
+
+        def fake(model, system, user, timeout=900, **kw):
+            score = 15 if "this part is §nih.significance" in user else 6
+            return ('{"awarded": %d, "strengths": ["s"], "gaps": ["g"], '
+                    '"justification": "j"}' % score)
+
+        results, report = pr.review_with_model(
+            "m", dict(cfg, criteria=[crit]), sections, text, chat_fn=fake)
+        self.assertEqual(results[0]["awarded"], 12)      # (2*15 + 1*6) / 3
+        self.assertEqual(results[0]["max"], 18)
+        self.assertIn("- §nih.significance: 15/18", report)
+        self.assertIn("- §nih.approach: 6/18", report)
+
+
+if __name__ == "__main__":
+    unittest.main()
