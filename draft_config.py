@@ -89,6 +89,16 @@ SPONSORS = [
      "confirm": r"National Science Board.{0,3}approved merit review criteria"
                 r"|PAPPG Chapter II\.[A-D]\.2\.d\(i\)",
      "label": "NSF"},
+    {"base": "agencies/nih-research.yaml",
+     # NOFO numbers or the agency name propose it. Confirm needs both the factor
+     # wording of the Simplified Review Framework and an R-series research activity
+     # code, so K, F, T and P announcements, and R01 NOFOs still on the pre-2025
+     # criteria, are not claimed.
+     "propose": r"\b(?:PA|PAR|RFA)-(?:[A-Z]{2}-)?\d{2}-\d{3}\b|National Institutes of Health",
+     "confirm": r"(?s)(?=.*Importance of the Research)"
+                r"(?=.*Activity Code\s+(?:R01|R03|R15|R16|R21|R33|R34|R36|R61|RF1"
+                r"|RC[124]|RL[12])\b)",
+     "label": "NIH"},
 ]
 PROPOSE_CHARS = 20000
 

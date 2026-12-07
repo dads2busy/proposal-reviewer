@@ -14,6 +14,9 @@ import draft_config as dc
 NSF_CONFIRM = ("All NSF proposals are evaluated through use of the two National "
                "Science Board approved merit review criteria.")
 
+NIH_FRAMEWORK = ("Factor 1. Importance of the Research (Significance and "
+                 "Innovation)")
+
 BASES = {
     "nsf": {
         "path": "agencies/nsf.yaml",
@@ -30,6 +33,40 @@ BASES = {
             "National Science Foundation\n\nProposals are due in December.",
         ],
     },
+    "nih": {
+        "path": "agencies/nih-research.yaml",
+        "label": "NIH",
+        "detected": [
+            "PA-25-301: NIH Research Project Grant (Parent R01 Clinical Trial Not "
+            "Allowed)\nNational Institutes of Health\nActivity Code R01\n"
+            + NIH_FRAMEWORK,
+            "PA-25-304: NIH Exploratory/Developmental Research Project Grant "
+            "(Parent R21)\nNational Institutes of Health\nActivity Code R21\n"
+            + NIH_FRAMEWORK,
+            "RFA-CA-25-001: Innovative Molecular and Cellular Analysis "
+            "Technologies (R61)\nNational Institutes of Health\nActivity Code "
+            "R61\n" + NIH_FRAMEWORK,
+        ],
+        # Proposed by the NOFO number or agency name, not confirmed.
+        "unconfirmed": [
+            # Real K99/R00 NOFO: the R01 appears only in prose, and no
+            # Importance of the Research factor.
+            "PAR-25-333: NIDCR Dual Degree Dentist Scientist Pathway to "
+            "Independence Award (K99/R00)\nNational Institutes of Health\n"
+            "Activity Code K99 / R00",
+            # Synthetic: the review factor is present, the activity code is not
+            # an R-series research code, so the activity code alone must refuse.
+            "PA-25-422: Individual Predoctoral Fellowship (Parent F31)\n"
+            "National Institutes of Health\nActivity Code F31\n" + NIH_FRAMEWORK,
+            "PAR-25-999: Institutional Research Training Grant\nNational "
+            "Institutes of Health\nActivity Code T32\n" + NIH_FRAMEWORK,
+            "RFA-XX-26-001: Center Grant\nNational Institutes of Health\n"
+            "Activity Code P50\n" + NIH_FRAMEWORK,
+            "PA-25-301: NIH Research Project Grant (Parent R01)\nNational "
+            "Institutes of Health\nActivity Code R01\nSignificance, Investigator(s), "
+            "Innovation, Approach, Environment.",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -37,7 +74,7 @@ BASES = {
 OTHER_SPONSORS = [
     "Notice of Funding Opportunity RFA-CA-26-001\nNational Institutes of Health\n"
     "Research Project Grant (R01). Significance, Investigator(s), Innovation, "
-    "Approach, Environment.",
+    "Approach, Environment.",  # the pre-2025 criteria: the NIH base must not claim it
     "Department of Energy, Office of Science\nFunding Opportunity Announcement "
     "DE-FOA-0003500\nMerit review under 10 CFR 605.10.",
     "Genesis Mission, Request for Applications 16A\nU.S. Department of Energy",
@@ -168,6 +205,82 @@ class TestNsf(unittest.TestCase):
             self.assertNotIn("Prior award text", body)
         self.assertIn("Approach text", sections["2"]["body"])
         self.assertIn("Prior award text", sections["nsf.prior"]["body"])
+
+
+class TestNih(unittest.TestCase):
+    def test_nih_passes_check_base(self):
+        check_passes(self, "nih")
+
+    def test_nih_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "nih")
+
+    def test_nih_detected(self):
+        detected(self, "nih")
+
+    def test_nih_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "nih")
+
+    def test_no_other_base_claims_nih_fixtures(self):
+        no_other_base_claims(self, "nih")
+
+    def test_nih_weights_are_ours_and_factor_3_is_small(self):
+        cfg = load_base("nih")
+        totals = {}
+        for c in cfg["criteria"]:
+            self.assertEqual(c["points_basis"], "ours")
+            totals[c["group"]] = totals.get(c["group"], 0) + c["max"]
+        self.assertEqual(cfg["section_totals"], totals)
+        self.assertEqual(sum(totals.values()), 100)
+        f3 = [v for k, v in totals.items() if k.startswith("Factor 3")]
+        self.assertEqual(len(f3), 1)
+        self.assertLessEqual(f3[0], 10)
+        self.assertEqual(len(totals), 3)
+
+    def test_nih_criterion_sections_have_heading_patterns_or_are_whole(self):
+        cfg = load_base("nih")
+        ids = {h["id"] for h in cfg["heading_patterns"]}
+        for c in cfg["criteria"]:
+            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
+
+    def test_nih_heading_patterns(self):
+        import re
+        cfg = load_base("nih")
+        pats = {h["id"]: h["pattern"] for h in cfg["heading_patterns"]}
+        for hid, good in (("nih.aims", ["## Specific Aims", "**Specific Aims**"]),
+                          ("nih.significance", ["# Significance", "## A. Significance",
+                                                "**1. Significance**"]),
+                          ("nih.innovation", ["## Innovation", "B. Innovation"]),
+                          ("nih.approach", ["## Approach", "# C. Approach"])):
+            for line in good:
+                self.assertTrue(re.search(pats[hid], line), (hid, line))
+        self.assertFalse(re.search(pats["nih.approach"], "Approach. We will use"))
+        self.assertFalse(re.search(pats["nih.significance"],
+                                   "The significance of this work"))
+        self.assertFalse(re.search(pats["nih.aims"], "Specific Aims 1 and 2 follow"))
+
+    def test_nih_sections_resolve_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["nih"]["path"], "name": "x"})
+        md = ("# 1 Introduction\nIntro text.\n\n## Specific Aims\nAims text.\n\n"
+              "# 2 Research Strategy\nStrategy lead-in.\n\n"
+              "## Significance\nGap text.\n\n## Innovation\nNovel text.\n\n"
+              "## Approach\nDesign text.\n\n### 3.1 Preliminary data\nPrelim.\n\n"
+              "# 3 Team\nTeam text.\n\n# References\nRef.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        want = {"nih.significance": ("Gap text", "Novel text"),
+                "nih.innovation": ("Novel text", "Design text"),
+                "nih.approach": ("Design text", "Gap text")}
+        seen = set()
+        for c in cfg["criteria"]:
+            if c["section"] == "*":
+                continue
+            seen.add(c["section"])
+            body, _ = pr.get_body(sections, md, c["section"])
+            inside, outside = want[c["section"]]
+            self.assertIn(inside, body, c["id"])
+            self.assertNotIn(outside, body, c["id"])
+            self.assertNotIn("Aims text", body, c["id"])
+        self.assertEqual(seen, set(want))
 
 
 if __name__ == "__main__":

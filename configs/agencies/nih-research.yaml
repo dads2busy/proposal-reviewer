@@ -1,0 +1,249 @@
+# NIH research base: the standing review factors and Research Strategy outline for
+# NIH research project grants (R01, R21, R03, R34, R61 and the other activity codes
+# under the Simplified Review Framework). A solicitation config extends this file
+# and adds only what the funding opportunity changes (extra criteria, page limits,
+# required sections).
+#
+# SOURCES (retrieved 2026-12-07)
+# - NOT-OD-24-010, "Simplified Review Framework for NIH Research Project Grant
+#   Applications", released 2023-10-19:
+#     https://grants.nih.gov/grants/guide/notice-files/NOT-OD-24-010.html
+#   Effective for receipt deadlines on or after 2025-01-25, for the research project
+#   grant activity codes it lists (DP1, R01, R03, R15, R16, R21, R33, R34, R36, R61,
+#   RF1, U01 and others). Implementation notices NOT-OD-24-085 (2024-04-04) and
+#   NOT-OD-25-113 (2025-05-15, early expiry of NOFOs still on the old criteria) do not
+#   change the factors. The review criteria text of current NOFOs matches the notice.
+# - Review criteria sections of two current NOFOs, which carry the same wording:
+#   PA-25-301, "NIH Research Project Grant (Parent R01 Clinical Trial Not Allowed)",
+#   posted 2024-12-18, updated 2025-03-31:
+#     https://grants.nih.gov/grants/guide/pa-files/PA-25-301.html
+#   PA-25-304, "NIH Exploratory/Developmental Research Project Grant (Parent R21
+#   Clinical Trial Not Allowed)", updated 2025-03-31:
+#     https://grants.nih.gov/grants/guide/pa-files/PA-25-304.html
+#   RFA-CA-25-001 (R61, expired) was also read for the detection pattern.
+# - SF424 (R&R) Application Guide, G.400 PHS 398 Research Plan Form, Forms Version I
+#   (released 2024-11, last revised 2025-12): instructions for Specific Aims and
+#   for the Research Strategy ("Start each section with the appropriate heading -
+#   Significance, Innovation, Approach."):
+#     https://grants.nih.gov/grants/how-to-apply-application-guide/forms-i/general/g.400-phs-398-research-plan-form.htm
+#
+# WEIGHTS ARE OURS. NIH publishes no points. Reviewers give Factor 1 (Importance of
+# the Research: Significance and Innovation) and Factor 2 (Rigor and Feasibility:
+# Approach) each a score from 1 to 9, and an overall impact score that also reflects
+# Factor 3 (Expertise and Resources: Investigator(s) and Environment). The notice
+# says Factor 3 is "to be evaluated with a selection from a drop-down menu", so it has
+# no criterion score and is judged as appropriate or in need of more expertise or
+# resources. We give it a small weight (10 of 100) for that reason, and because the
+# biographical sketches and facilities documents that carry the evidence are not in
+# the narrative this engine reads. Factors 1 and 2 split the remaining 90 evenly, 45
+# each, since NIH scores them separately and ranks neither above the other. Within
+# Factor 1, Innovation carries least (12): the notice says "a project that is not
+# applying novel concepts or approaches may be of critical importance for the field".
+# Within Factor 2, rigor of the design carries most (20). Read subtotals as relative
+# emphasis, not as a predicted 1 to 9 score.
+#
+# SECTION IDS are namespaced ("nih.aims", "nih.significance", "nih.innovation",
+# "nih.approach") so they cannot collide with the numbered headings of a proposal.
+# The Research Strategy starts each section with the heading Significance,
+# Innovation or Approach (G.400), so each is mapped by a heading pattern, with an
+# optional "A.", "1." or similar prefix. Subheadings under Approach (preliminary
+# data, aims, alternatives) fold into it. The Factor 3 criteria read the whole
+# document (`section: "*"`).
+#
+# SPECIFIC AIMS is a separate one-page attachment, not part of the Research
+# Strategy. If the review input includes it under a "Specific Aims" heading it is
+# mapped (id "nih.aims", so it ends the text before it and is not absorbed into the
+# Significance section). No NIH review criterion is tied to it, so no criterion here
+# scores it; a draft that leaves it out loses nothing. A solicitation config may
+# score it by naming "nih.aims".
+#
+# Reviewers also consider additional review criteria (protections for human
+# subjects, inclusion, vertebrate animals, biosafety, data management and sharing)
+# that are not scored; they depend on forms the narrative does not hold, and a
+# solicitation config can add them. Human-subjects and inclusion points are part of
+# Factor 2 and are covered by the Approach criteria below only as the narrative
+# states them.
+#
+# DEFAULT INPUT. A 12-page Research Strategy is roughly 50k characters, so the
+# section cap and context window are raised from the defaults, as in the NSF base.
+
+name: "NIH research project grant (Importance, Rigor and Feasibility, Expertise and Resources)"
+total_points: 100
+reviewer_role: >
+  an NIH peer reviewer evaluating a research project grant application for
+  scientific and technical merit under the Simplified Review Framework, judging
+  each factor on the application text rather than against other applications
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+# The bibliography is a separate attachment outside the Research Strategy page limit
+# and would otherwise be absorbed by the last section. The leading "# " matches a
+# markdown heading, not a mention of the word in prose.
+stop_marker: "# References"
+
+max_section_chars: 64000
+num_ctx: 32768
+
+rfa_context: >
+  NIH evaluates research project grant applications for scientific and technical
+  merit with two questions: should the proposed research project be conducted, and
+  can it be conducted. Three factors are considered. Factor 1, Importance of the
+  Research, covers Significance and Innovation and is scored 1 to 9. Factor 2,
+  Rigor and Feasibility, covers the Approach and is scored 1 to 9. Factor 3,
+  Expertise and Resources, covers the Investigator(s) and Environment and is
+  judged as appropriate or in need of additional expertise or resources, without a
+  score. All three factors are considered in the overall impact score, which
+  reflects the likelihood for the project to exert a sustained, powerful influence
+  on the research field(s) involved. An application does not need to be strong in
+  all categories to be judged likely to have a major scientific impact. The
+  Research Strategy starts each section with the heading Significance, Innovation
+  or Approach. Judge only the narrative provided; the biographical sketches,
+  facilities and resources, budget, human subjects forms, data management and
+  sharing plan and letters are separate documents that are not shown.
+
+heading_patterns:
+  - {pattern: '^[#*\s]*Specific Aims[*\s]*$', id: "nih.aims"}
+  - {pattern: '^[#*\s]*(?:[A-C1-3][.):]\s+)?Significance[*\s]*$', id: "nih.significance"}
+  - {pattern: '^[#*\s]*(?:[A-C1-3][.):]\s+)?Innovation[*\s]*$', id: "nih.innovation"}
+  - {pattern: '^[#*\s]*(?:[A-C1-3][.):]\s+)?Approach[*\s]*$', id: "nih.approach"}
+
+section_groups: {}
+
+section_totals:
+  "Factor 1: Importance of the Research": 45
+  "Factor 2: Rigor and Feasibility": 45
+  "Factor 3: Expertise and Resources": 10
+
+criteria:
+  # ── Factor 1: Importance of the Research (scored 1-9 by NIH) ──
+  - id: nih.significance-importance
+    section: "nih.significance"
+    group: "Factor 1: Importance of the Research"
+    name: "Significance: importance of the problem and the advance"
+    max: 18
+    points_basis: ours
+    source: "Assess whether the application addresses an important gap in knowledge in the field, would solve a critical problem, or create a valuable conceptual or technical advance."
+    look_for: >
+      The importance of the proposed research in the context of current scientific
+      challenges and opportunities, either for advancing knowledge within the field
+      or more broadly. Whether the application addresses an important gap in
+      knowledge in the field, would solve a critical problem, or create a valuable
+      conceptual or technical advance. How the concepts, methods, technologies,
+      treatments, services, or preventative interventions that drive the field will
+      be changed if the aims are achieved.
+
+  - id: nih.significance-background
+    section: "nih.significance"
+    group: "Factor 1: Importance of the Research"
+    name: "Significance: rationale and scientific background"
+    max: 15
+    points_basis: ours
+    source: "Evaluate the rationale for undertaking the study, the rigor of the scientific background for the work (e.g., prior literature and/or preliminary data) and whether the scientific background justifies the proposed study."
+    look_for: >
+      The rationale for undertaking the study, the rigor of the scientific
+      background for the work (for example prior literature and preliminary data),
+      and whether that background justifies the proposed study. The strengths and
+      weaknesses in the rigor of the prior research that serves as the key support
+      for the project.
+
+  - id: nih.innovation
+    section: "nih.innovation"
+    group: "Factor 1: Importance of the Research"
+    name: "Innovation: novel concepts, methods or technologies"
+    max: 12
+    points_basis: ours
+    source: "Evaluate whether the proposed work applies novel concepts, methods or technologies or uses existing concepts, methods, technologies in novel ways, to enhance the overall impact of the project."
+    look_for: >
+      The extent to which innovation influences the importance of undertaking the
+      proposed research. Whether the proposed work applies novel concepts, methods
+      or technologies, or uses existing ones in novel ways, to enhance the overall
+      impact of the project. A project that is not applying novel concepts or
+      approaches may be of critical importance for the field.
+
+  # ── Factor 2: Rigor and Feasibility (scored 1-9 by NIH) ──
+  - id: nih.approach-rigor-design
+    section: "nih.approach"
+    group: "Factor 2: Rigor and Feasibility"
+    name: "Approach: rigor of the experimental design"
+    max: 20
+    points_basis: ours
+    source: "Evaluate the rigor of experimental design and whether appropriate controls are in place. Evaluate whether the sample size is sufficient and well-justified."
+    look_for: >
+      The potential to produce unbiased, reproducible, robust data. The rigor of the
+      experimental design, whether appropriate controls are in place, and whether
+      the sample size is sufficient and well-justified. Whether the investigators
+      presented adequate plans to address relevant biological variables, such as
+      sex or age, in the design, analysis, and reporting. For human subjects or
+      vertebrate animals, whether the sample is appropriate and sufficiently
+      diverse to address the proposed question(s).
+
+  - id: nih.approach-rigor-analysis
+    section: "nih.approach"
+    group: "Factor 2: Rigor and Feasibility"
+    name: "Approach: analysis, interpretation and reporting"
+    max: 10
+    points_basis: ours
+    source: "Assess the quality of the plans for analysis, interpretation, and reporting of results."
+    look_for: >
+      The quality of the plans for analysis, interpretation, and reporting of
+      results, and the likelihood that compelling, reproducible findings will
+      result. How the data will be collected, analyzed, and interpreted.
+
+  - id: nih.approach-feasibility
+    section: "nih.approach"
+    group: "Factor 2: Rigor and Feasibility"
+    name: "Approach: feasibility and management of risk"
+    max: 15
+    points_basis: ours
+    source: "Evaluate whether the proposed approach is sound and achievable, including plans to address problems or new challenges that emerge in the work."
+    look_for: >
+      Whether the proposed studies can be done well and within the timeframes
+      proposed. Whether the approach is sound and achievable, including plans to
+      address problems or new challenges that emerge in the work, with potential
+      problems, alternative strategies and benchmarks for success. For studies in
+      which feasibility may be less certain, whether the uncertainty is balanced by
+      the potential for major advances.
+
+  # ── Factor 3: Expertise and Resources (not scored by NIH; small weight) ──
+  - id: nih.investigators
+    section: "*"
+    group: "Factor 3: Expertise and Resources"
+    name: "Expertise: investigator(s) for the proposed work"
+    max: 5
+    points_basis: ours
+    source: "Evaluate whether the investigator(s) have demonstrated background, training, and expertise, as appropriate for their career stage, to conduct the proposed work."
+    look_for: >
+      Whether the investigator(s) have demonstrated background, training, and
+      expertise, as appropriate for their career stage, to conduct the proposed
+      work. For multiple principal investigator applications, the quality of the
+      leadership plan to facilitate coordination and collaboration. The biographical
+      sketches are not shown, so judge only what the narrative states.
+
+  - id: nih.environment
+    section: "*"
+    group: "Factor 3: Expertise and Resources"
+    name: "Resources: institutional environment"
+    max: 5
+    points_basis: ours
+    source: "Evaluate whether the institutional resources are appropriate to ensure the successful execution of the proposed work."
+    look_for: >
+      Whether the institutional resources are appropriate to ensure the successful
+      execution of the proposed work. The facilities and resources document is not
+      shown, so judge only what the narrative states.
+
+keywords:
+  - {pattern: "significance", category: "Research Strategy", label: "Significance section"}
+  - {pattern: "innovation", category: "Research Strategy", label: "Innovation section"}
+  - {pattern: "approach", category: "Research Strategy", label: "Approach section"}
+  - {pattern: "specific aims", category: "Research Plan", label: "Specific Aims"}
+  - {pattern: "rigor", category: "Review elements", label: "rigor"}
+  - {pattern: "biological variable|sex as a biological variable|\\bSABV\\b", category: "Review elements", label: "relevant biological variables (sex)"}
+  - {pattern: "alternative (strateg|approach)|potential (problems|pitfalls)|benchmarks? for success", category: "Review elements", label: "problems, alternatives, benchmarks"}
