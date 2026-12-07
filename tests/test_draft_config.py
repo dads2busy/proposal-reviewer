@@ -1195,6 +1195,14 @@ class TestMapWithSections(unittest.TestCase):
                          ["Overall plan: section 9 NO", "Merit: section 4.1 TRUNCATED"])
         self.assertEqual(dc.bad_rows("Model calls per model: 1\n"), [])
 
+    def test_drafting_prompts_map_spanning_criteria_with_sections(self):
+        draft, revise, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        for prompt in (draft, extend):
+            flat = " ".join(prompt.split())
+            self.assertIn("lists them in `sections`", flat)
+            self.assertIn('`section: "*"`', flat)
+            self.assertNotIn("its own criterion and section", flat)
+
     def test_revise_prompt_is_short(self):
         _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
         flat = " ".join(revise.split())

@@ -181,6 +181,9 @@ class TestSubmitGates(unittest.TestCase):
         r = self.submit(self.truncated_cfg())
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("criteria are truncated", r.stderr)
+        flat = " ".join(r.stderr.split())
+        self.assertIn("with `sections`", flat)
+        self.assertNotIn("split a whole-document", flat)
         self.assertFalse(self.marker.exists())
 
     def test_truncated_submits_with_force(self):

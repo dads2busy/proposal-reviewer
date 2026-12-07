@@ -133,7 +133,12 @@ The combined report has:
 2. Top recommendations: the most valuable fixes, ranked by one model after both
    have finished.
 3. Per-criterion scores side by side. A ★ marks criteria where the models are 2 or
-   more points apart; those scores deserve the least trust.
+   more points apart; those scores deserve the least trust. "(attachment-based)"
+   beside a name marks a criterion that rests mostly on attachments the engine
+   does not read, so its score reflects only what the narrative says about them.
+   "(N of M sections unparsed: MODEL)" means that model's reply for some of a
+   criterion's sections could not be read; its score is the mean of the sections
+   that were read.
 4. Priority gaps: criteria where both models took off points, ranked by points lost,
    with each model's reasons.
 5. Strengths: criteria where both models gave at least 80% of the points.
@@ -213,8 +218,9 @@ Ollama model instead.
    line into `section_headings`, and the script writes a `heading_patterns` entry
    for it. The model then gives each criterion the sections it reads, with
    `section` for one or `sections` for several (for a base criterion, through
-   `criteria_override`). A criterion with several sections is scored on each, and
-   its score is the weighted mean, out of its own `max`. The dry
+   `criteria_override`). A criterion with several sections is scored on each
+   batch of sections that fits `max_section_chars`, and its score is the
+   weighted mean, out of its own `max`. The dry
    run lists "Sections no criterion reads", which the model uses to cover the
    proposal. The script raises `max_section_chars` and `num_ctx` to fit the
    largest mapped section. If the revised config still has a row with `NO` or
@@ -570,7 +576,8 @@ full list of config keys, and a step-by-step for authoring a new config, is in
 `.claude/rules/writing-configs.md`.
 
 Each criterion targets a numbered narrative section (e.g. `section: "1.2"`), several
-sections (`sections: ["4.1", "4.2"]`, scored on each and averaged), or the whole
+sections (`sections: ["4.1", "4.2"]`, scored on each batch of sections and
+averaged), or the whole
 document (`section: "*"`). If the draft's headings are not numbered, map them to IDs
 with `heading_patterns` rather than falling back to `"*"`:
 

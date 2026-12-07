@@ -124,8 +124,9 @@ if printf '%s\n' "$report" | grep -q 'TRUNCATED'; then
     else
         die "Some criteria are truncated (\`TRUNCATED\` above): the models would see only
        the start of their text. Map each to a smaller section, raise max_section_chars
-       and num_ctx together, or split a whole-document criterion with
-       draft_config.py --revise. Or pass --force."
+       and num_ctx together, or run draft_config.py --revise, which maps a
+       whole-document criterion to the sections it covers with \`sections\`.
+       Or pass --force."
     fi
 fi
 

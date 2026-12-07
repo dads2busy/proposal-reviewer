@@ -75,14 +75,15 @@ Rules:
    to the published subtotal.
 4. **Write `look_for` from the solicitation's own language**: what reviewers reward,
    what a strong response contains, and any explicit must-haves.
-5. **Map each criterion to a section.** Use the section numbers in the outline the
-   solicitation asks proposals to follow, or in the attached template if there is
-   one. Where the outline lists separate parts (for example one subsection per
-   technical area), give each part its own criterion and section. I have not shown you the draft, so these
-   are a first guess; I will correct them from a dry run. If the required outline has
-   unnumbered headings, write `heading_patterns` from those heading names. Use
-   `section: "*"` only for criteria that span the whole proposal, and give each such
-   criterion a `group`.
+5. **Map each criterion to the sections it reads.** Use the section numbers in the
+   outline the solicitation asks proposals to follow, or in the attached template if
+   there is one. A criterion that spans several parts of the outline (for example
+   one subsection per technical area) lists them in `sections`, as
+   `sections: ["4.1", "4.2"]`, and needs a `group`. I have not shown you the draft,
+   so these are a first guess; I will correct them from a dry run. If the required
+   outline has unnumbered headings, write `heading_patterns` from those heading
+   names. Use `section: "*"` only for criteria that span the whole proposal, and
+   give each such criterion a `group`.
 6. **`required_elements`**: list only attachments the solicitation requires of
    every proposal. Leave out conditional ones ("if applicable", "as appropriate")
    and mention them in your notes instead. Do not copy the list from the CDC
@@ -240,7 +241,10 @@ a `name`, and it holds only what differs from the base. Rules:
    criterion, and make the parts sum to a figure that appears in each quote), or
    `ours` (the solicitation gives no points and the weight is yours).
 7. **Map sections.** Use the numbers in the outline the solicitation requires. A
-   draft is not attached; the mapping will be corrected from a dry run.
+   criterion that spans several parts of the outline lists them in `sections`, as
+   `sections: ["4.1", "4.2"]`, and needs a `group`. Use `section: "*"` only for
+   criteria that span the whole proposal. A draft is not attached; the mapping
+   will be corrected from a dry run.
 8. Add `keywords` and `required_elements` only for requirements this solicitation
    states and the base does not already cover. A keyword must be a phrase that a
    compliant proposal itself contains, not an instruction to applicants such as
