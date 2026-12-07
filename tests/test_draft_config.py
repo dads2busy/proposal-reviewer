@@ -465,7 +465,8 @@ class TestPromptExampleAndFallback(unittest.TestCase):
         child = yaml.safe_load(block.group(1))
         passage = " ".join(
             [child["criteria_override"]["broader_impacts"]["source"],
-             child["criteria"][0]["source"]])
+             child["criteria"][0]["source"]]
+            + [e["source"] for e in child["rfa_context_sources"]])
         res = tc.check_trace(child, passage)
         self.assertEqual(res.errors, [])
 
@@ -482,7 +483,7 @@ class TestPromptExampleAndFallback(unittest.TestCase):
 
     def test_full_prompt_says_examples_predate_trace_fields(self):
         draft, _, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
-        self.assertIn("predate rules 13 and 14", draft)
+        self.assertIn("predate rules 8, 13 and 14", " ".join(draft.split()))
 
     def test_flow_style_failure_is_marked_by_fallback(self):
         flow = ('name: T\nmodels: [a, b]\ncriteria:\n'
@@ -760,6 +761,14 @@ class TestDropsFlagged(unittest.TestCase):
         _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
         self.assertIn("receives no separate score still applies",
                       " ".join(extend.split()))
+
+
+
+class TestReviseKeepsContextMarks(unittest.TestCase):
+    def test_losing_a_context_mark_is_a_change(self):
+        old = {"name": "C", "unverified_context": ["statement 2"]}
+        self.assertTrue(dc.non_mapping_changes(old, {"name": "C"}))
+        self.assertEqual(dc.non_mapping_changes({"name": "C"}, old), [])
 
 
 if __name__ == "__main__":

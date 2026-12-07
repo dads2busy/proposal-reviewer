@@ -129,11 +129,13 @@ def merge_configs(base, child):
 
 def unverified_criteria(cfg):
     """Names of criteria marked `trace: unverified`, plus `dropped: <id>` for each
-    id in `unverified_drops`."""
+    id in `unverified_drops` and `rfa_context: <statement>` for each entry in
+    `unverified_context`."""
     names = [c.get("name") or c.get("id") or "(unnamed)"
              for c in cfg.get("criteria") or []
              if isinstance(c, dict) and c.get("trace") == "unverified"]
-    return names + [f"dropped: {d}" for d in cfg.get("unverified_drops") or []]
+    return (names + [f"dropped: {d}" for d in cfg.get("unverified_drops") or []]
+            + [f"rfa_context: {c}" for c in cfg.get("unverified_context") or []])
 
 
 def main(argv):

@@ -254,7 +254,7 @@ def base_rel(base_path):
 MAPPING_KEYS = trace_check.MAPPING_KEYS | {
     "heading_patterns", "heading_patterns_replace", "stop_marker",
     "max_section_chars", "num_ctx"}
-_IGNORED_KEYS = {"trace", "unverified_drops"}
+_IGNORED_KEYS = {"trace", "unverified_drops", "unverified_context"}
 
 
 def _trace_mark_removed(where, old, new):
@@ -293,13 +293,14 @@ def non_mapping_changes(old, new):
 
     Allowed: MAPPING_KEYS at the top level, `section` and `group` on any criterion
     or override, and new `criteria_override` entries that hold only those. Adding
-    trace marks or ids in `unverified_drops` is ignored; removing them is a change."""
+    trace marks or entries in `unverified_drops` and `unverified_context` is ignored;
+    removing them is a change."""
     out = []
-    lost = [d for d in old.get("unverified_drops") or []
-            if d not in (new.get("unverified_drops") or [])]
-    if lost:
-        out.append("`unverified_drops` lost " + ", ".join(map(str, lost))
-                   + "; keep every id")
+    for key in ("unverified_drops", "unverified_context"):
+        lost = [d for d in old.get(key) or [] if d not in (new.get(key) or [])]
+        if lost:
+            out.append(f"`{key}` lost " + ", ".join(map(str, lost))
+                       + "; keep every entry")
     for k in list(old) + [k for k in new if k not in old]:
         if k in MAPPING_KEYS or k in _IGNORED_KEYS or old.get(k) == new.get(k):
             continue
@@ -551,7 +552,8 @@ def mark_failures(text, trace):
     drops the comments, and says so in a comment on the first line."""
     try:
         return trace_check.mark_unverified(
-            text, trace.unverified, trace.unverified_overrides, trace.unverified_drops)
+            text, trace.unverified, trace.unverified_overrides, trace.unverified_drops,
+            trace.unverified_context)
     except ValueError:
         pass
     child = yaml.safe_load(text)
@@ -566,6 +568,10 @@ def mark_failures(text, trace):
         have = [str(x) for x in child.get("unverified_drops") or []]
         child["unverified_drops"] = list(dict.fromkeys(
             have + [str(d) for d in trace.unverified_drops]))
+    if trace.unverified_context:
+        have = [str(x) for x in child.get("unverified_context") or []]
+        child["unverified_context"] = list(dict.fromkeys(
+            have + [str(c) for c in trace.unverified_context]))
     body = yaml.safe_dump(child, sort_keys=False, allow_unicode=True)
     return ("# Comments in the model's reply were lost when the failed checks "
             "were marked.\n" + body)
@@ -640,7 +646,7 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
     if usable:
         _, text, notes, warnings, trace = usable
         if trace and (trace.unverified or trace.unverified_overrides
-                      or trace.unverified_drops):
+                      or trace.unverified_drops or trace.unverified_context):
             text = mark_failures(text, trace)
         return text, notes, warnings, trace
     raise DraftError(f"No usable config after {MAX_ATTEMPTS} attempts. "
@@ -723,6 +729,12 @@ def write_outputs(out, text, notes, model, trace=None):
     if trace and trace.ours:
         body += ("\n## Weights we chose\n\n"
                  + "\n".join(f"- {n}" for n in trace.ours) + "\n")
+    if trace and trace.context_sources:
+        body += ("\n## Program context sources\n\n"
+                 "Check that each statement stays within its quote; the trace check "
+                 "confirms only that the quote is in the solicitation.\n\n"
+                 + "\n".join(f"- {says}\n  > {src}"
+                              for says, src in trace.context_sources) + "\n")
     drops = criteria_drops(text)
     if drops:
         body += ("\n## Base criteria dropped\n\n"
@@ -896,8 +908,8 @@ def main():
               f"--proposal {shlex.quote(str(proposal))}")
     elif base:
         print("\nNext: read any `check:` lines above, and the \"Trace check "
-              "failures\", \"Weights we chose\" and \"Base criteria dropped\" "
-              "sections of "
+              "failures\", \"Weights we chose\", \"Program context sources\" and "
+              "\"Base criteria dropped\" sections of "
               f"{notes_path.name}, then dry-run it:\n"
               f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
               "--dry-run\n"

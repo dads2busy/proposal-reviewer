@@ -119,6 +119,66 @@ class TraceResult:
     ours: list = field(default_factory=list)
     unverified_overrides: list = field(default_factory=list)  # override ids
     unverified_drops: list = field(default_factory=list)      # dropped ids
+    unverified_context: list = field(default_factory=list)    # "statement N", ...
+    context_sources: list = field(default_factory=list)       # (says, source) pairs
+
+
+# Words of rfa_context that may go without a `says` entry: joins and stray
+# punctuation, not claims.
+MAX_UNCOVERED_WORDS = 3
+
+
+def _flat(text):
+    return " ".join(re.findall(r"[a-z0-9]+", normalize(text)))
+
+
+def check_context(child, norm, res):
+    """Each statement of the child's own `rfa_context` must be one `says` entry
+    of `rfa_context_sources`, with a `source` quote found in the solicitation.
+
+    The check confirms that a quote exists, not that the statement stays within
+    it: a narrower quote can still sit behind a broader claim. The notes list
+    each pair so a reader can see that."""
+    ctx = child.get("rfa_context")
+    if not isinstance(ctx, str) or not ctx.strip():
+        return
+    entries = child.get("rfa_context_sources")
+    if not isinstance(entries, list) or not entries:
+        res.errors.append("rfa_context: no rfa_context_sources; give each statement "
+                          "a quote from the solicitation")
+        res.unverified_context.append("all statements")
+        return
+    remaining = f" {_flat(ctx)} "
+    for i, e in enumerate(entries, 1):
+        label = f"statement {i}"
+        says = e.get("says") if isinstance(e, dict) else None
+        src = e.get("source") if isinstance(e, dict) else None
+        problems = []
+        if not isinstance(says, str) or not says.strip():
+            problems.append("no `says` text")
+        else:
+            flat = f" {_flat(says)} "
+            if flat.strip() and flat in remaining:
+                remaining = remaining.replace(flat, " ", 1)
+            else:
+                problems.append("its `says` text is not in rfa_context")
+        if not isinstance(src, str) or not src.strip():
+            problems.append("no source quote")
+        else:
+            n = len(src.split())
+            if not MIN_WORDS <= n <= MAX_WORDS:
+                problems.append(f"source is {n} words; it must be {MIN_WORDS} to {MAX_WORDS}")
+            elif not quote_found(src, norm):
+                problems.append("source quote not found in the solicitation")
+        res.context_sources.append((str(says or ""), str(src or "")))
+        if problems:
+            res.errors.append(f"rfa_context {label}: " + "; ".join(problems))
+            res.unverified_context.append(label)
+    left = remaining.split()
+    if len(left) > MAX_UNCOVERED_WORDS:
+        res.errors.append("rfa_context: text with no entry in rfa_context_sources: "
+                          + " ".join(left[:25]) + (" ..." if len(left) > 25 else ""))
+        res.unverified_context.append("text without a source")
 
 
 def _num(x):
@@ -201,6 +261,7 @@ def check_trace(child, solicitation_text):
         elif not d.get("drop_reason"):
             res.errors.append(f"drop {d.get('id')}: needs a source or a drop_reason")
             res.unverified_drops.append(str(d.get("id")))
+    check_context(child, norm, res)
     return res
 
 
@@ -249,12 +310,29 @@ def _mark_override(lines, oid):
     return False
 
 
-def mark_unverified(yaml_text, names, overrides=(), drops=()):
+def _set_top_list(out, key, items):
+    """Set top-level `key: [items]` in the YAML lines `out`, merged with any
+    existing value. JSON is valid YAML, so the list is written as JSON."""
+    import json
+    have = (yaml.safe_load("\n".join(out)) or {}).get(key) or []
+    allids = list(dict.fromkeys([str(x) for x in have] + [str(x) for x in items]))
+    new = f"{key}: {json.dumps(allids)}"
+    idx = next((i for i, l in enumerate(out) if _top_key(l) == key), None)
+    if idx is not None:
+        out[idx] = new
+    else:
+        while out and out[-1] == "":
+            out.pop()
+        out += [new, ""]
+
+
+def mark_unverified(yaml_text, names, overrides=(), drops=(), contexts=()):
     """Mark a child config's failed trace checks in its YAML text, keeping comments.
 
     names: `criteria` items; `trace: unverified` goes after each `name:` line.
     overrides: ids in `criteria_override`; `trace: unverified` goes inside that mapping.
     drops: ids from `criteria_drop`; recorded in a top-level `unverified_drops: [..]`.
+    contexts: failed `rfa_context` statements; recorded in `unverified_context: [..]`.
     Reloads the result and raises ValueError if anything was not marked."""
     lines = yaml_text.split("\n")
     todo = set(names)
@@ -290,6 +368,8 @@ def mark_unverified(yaml_text, names, overrides=(), drops=()):
             while out and out[-1] == "":
                 out.pop()
             out += [new, ""]
+    if contexts:
+        _set_top_list(out, "unverified_context", contexts)
     result = "\n".join(out)
 
     data = yaml.safe_load(result) or {}
@@ -300,6 +380,8 @@ def mark_unverified(yaml_text, names, overrides=(), drops=()):
     missing += [o for o in overrides
                 if not (isinstance(ov.get(o), dict) and ov[o].get("trace") == "unverified")]
     missing += [d for d in drops if d not in [str(x) for x in data.get("unverified_drops") or []]]
+    missing += [c for c in contexts
+                if str(c) not in [str(x) for x in data.get("unverified_context") or []]]
     if missing:
         raise ValueError(f"could not mark: {', '.join(map(str, missing))}")
     return result

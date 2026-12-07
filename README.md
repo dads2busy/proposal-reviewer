@@ -177,13 +177,16 @@ Ollama model instead.
    `source` quote that the script looks up in the solicitation text. A criterion
    whose quote is not found, or whose points do not appear in it, is marked
    `trace: unverified` and `run_review.sh` will not submit the config until you
-   have checked it.
+   have checked it. Each statement in the program summary (`rfa_context`) carries
+   a quote too, checked the same way; a statement without one is listed under
+   `unverified_context`, with the same effect.
 2. Check the rubric by hand. The model's notes are in
    `configs/<short-name>.notes.md`.
    - With a base, read the `check:` lines the script printed and the notes' table
-     of changed criteria, "Trace check failures" and "Weights we chose" (the
-     weights the model picked because the solicitation gave no points). Check each
-     against the solicitation.
+     of changed criteria, "Trace check failures", "Weights we chose" (the
+     weights the model picked because the solicitation gave no points), "Program
+     context sources" and "Base criteria dropped". Check each against the
+     solicitation.
    - Without a base, check the notes' full table of criteria and point values
      against the solicitation, and read the `check:` lines, such as point totals
      that do not add up.
@@ -191,7 +194,10 @@ Ollama model instead.
    Models sometimes miscopy a point value or add a criterion the solicitation does
    not have. The trace check catches a quote that is not in the solicitation and a
    published point value that is missing from its quote. It does not catch a
-   criterion attached to the wrong quote.
+   criterion attached to the wrong quote, or a statement broader than its quote,
+   such as an exclusion from one topic area written as if it applied to the whole
+   program. "Program context sources" puts each statement beside its quote so
+   that you can see this.
 3. Fix the section mapping. In the dry run, every criterion should show
    `found: yes` with a plausible word count, and none should be flagged
    `⚠ TRUNCATED`. If any is wrong, run

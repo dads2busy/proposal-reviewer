@@ -47,8 +47,9 @@ Attached are:
 Write a complete config for this solicitation. Start from whichever example fits
 best and say which one you chose and why.
 
-The example configs predate rules 13 and 14, so they carry no `source` or
-`points_basis`. Every criterion you write must still carry both.
+The example configs predate rules 8, 13 and 14, so they carry no `source`,
+`points_basis` or `rfa_context_sources`. Every criterion you write must still
+carry the first two, and your `rfa_context` the third.
 
 Rules:
 
@@ -88,7 +89,10 @@ Rules:
 8. **`rfa_context`**: one or two paragraphs summarizing the program's goals, scope
    and anything out of scope, in plain language. Every statement must come from
    the solicitation. Take it from the program description, eligibility and review
-   sections. Leave out funding conditions and award terms, such as policy
+   sections. Under `rfa_context_sources`, give each statement of `rfa_context` as
+   `says`, copied from `rfa_context`, with `source`, a quote of 8 to 60 words
+   copied word for word from the passage it rests on. Make each statement no
+   broader than its quote: if the quote is about one topic area, say so. Leave out funding conditions and award terms, such as policy
    restrictions on what an award may fund or post-award requirements, and list
    them in your notes instead: the reviewing models read `rfa_context` with every
    criterion, and these are not review criteria.
@@ -223,7 +227,10 @@ a `name`, and it holds only what differs from the base. Rules:
    list them in your notes instead: the reviewing models read `rfa_context` with
    every criterion, and these are not review criteria. The script adds it after
    the base's sponsor framing. Write it even when the solicitation adds no
-   criteria.
+   criteria. Under `rfa_context_sources`, give each statement of `rfa_context`
+   as `says`, copied from `rfa_context`, with `source`, a quote of 8 to 60 words
+   copied word for word from the passage it rests on. Make each statement no
+   broader than its quote: if the quote is about one topic area, say so.
 10. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
@@ -236,8 +243,13 @@ Here is the shape of a reply. The ids and text are invented:
 extends: agencies/nsf.yaml
 name: "Example program, 2027"
 rfa_context: >
-  <One or two paragraphs in your own words, every statement taken from the
-  attached solicitation.>
+  <First statement about the program, in your own words.> <Second statement,
+  also taken from the solicitation.>
+rfa_context_sources:
+  - says: "<First statement about the program, in your own words.>"
+    source: "<the passage it rests on, 8 to 60 words copied word for word from the solicitation>"
+  - says: "<Second statement, also taken from the solicitation.>"
+    source: "<another passage of 8 to 60 words copied word for word from the solicitation>"
 total_points: 100
 section_totals:
   "Intellectual Merit": 60

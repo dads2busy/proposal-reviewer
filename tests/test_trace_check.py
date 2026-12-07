@@ -243,5 +243,73 @@ class FurnitureTests(unittest.TestCase):
         self.assertFalse(tc.quote_found(q, tc.normalize(text)))
 
 
+
+SOL = ("The program supports early career scientists who propose basic research in the "
+       "areas the Office of Science funds. The Basic Energy Sciences program will not "
+       "support applications with a primary goal of engineering development or device "
+       "optimization.")
+GOOD_SRC = ("The program supports early career scientists who propose basic research in "
+            "the areas the Office of Science funds.")
+BES_SRC = ("The Basic Energy Sciences program will not support applications with a "
+           "primary goal of engineering development")
+
+
+class TestContextTrace(unittest.TestCase):
+    def child(self, ctx, entries):
+        return {"extends": "agencies/doe-science.yaml", "rfa_context": ctx,
+                "rfa_context_sources": entries}
+
+    def test_each_statement_with_a_found_quote_passes(self):
+        res = tc.check_trace(self.child(
+            "It funds early career scientists doing basic research. Basic Energy "
+            "Sciences does not fund engineering development.",
+            [{"says": "It funds early career scientists doing basic research.",
+              "source": GOOD_SRC},
+             {"says": "Basic Energy Sciences does not fund engineering development.",
+              "source": BES_SRC}]), SOL)
+        self.assertEqual(res.errors, [])
+        self.assertEqual(res.unverified_context, [])
+        self.assertEqual(len(res.context_sources), 2)
+
+    def test_invented_quote_is_unverified(self):
+        res = tc.check_trace(self.child(
+            "It does not fund curriculum products.",
+            [{"says": "It does not fund curriculum products.",
+              "source": "The program does not fund curriculum products without a "
+                        "rigorous research design"}]), SOL)
+        self.assertEqual(res.unverified_context, ["statement 1"])
+        self.assertIn("not found in the solicitation", res.errors[0])
+
+    def test_statement_without_an_entry_is_unverified(self):
+        res = tc.check_trace(self.child(
+            "It funds early career scientists doing basic research. It also excludes "
+            "applied research and device work across every program office.",
+            [{"says": "It funds early career scientists doing basic research.",
+              "source": GOOD_SRC}]), SOL)
+        self.assertIn("text without a source", res.unverified_context)
+
+    def test_says_must_come_from_rfa_context(self):
+        res = tc.check_trace(self.child(
+            "It funds early career scientists.",
+            [{"says": "Something else entirely.", "source": GOOD_SRC}]), SOL)
+        self.assertIn("statement 1", res.unverified_context)
+
+    def test_missing_sources_is_unverified(self):
+        res = tc.check_trace({"rfa_context": "It funds early career scientists."}, SOL)
+        self.assertEqual(res.unverified_context, ["all statements"])
+
+    def test_no_context_needs_no_sources(self):
+        self.assertEqual(tc.check_trace({"name": "x"}, SOL).errors, [])
+
+    def test_marking_records_failed_statements(self):
+        text = ("extends: agencies/doe-science.yaml\nrfa_context: X.\n"
+                "rfa_context_sources:\n  - {says: X., source: y}\n")
+        out = tc.mark_unverified(text, [], contexts=["statement 1",
+                                                     "text without a source"])
+        data = yaml.safe_load(out)
+        self.assertEqual(data["unverified_context"],
+                         ["statement 1", "text without a source"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -45,8 +45,16 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     when its trace check failed, so the criterion can be found and fixed by hand.
     A failing `criteria_override` entry gets the same `trace: unverified` inside its
     mapping (it merges onto the criterion). A failing `criteria_drop` entry has its id
-    listed in a top-level `unverified_drops: [ids]`. `run_review.sh` refuses a config
-    with any of these (`dropped: <id>` for a drop) until a person checks them.
+    listed in a top-level `unverified_drops: [ids]`. A failing `rfa_context`
+    statement is listed in a top-level `unverified_context` ("statement N", "text
+    without a source" or "all statements"). `run_review.sh` refuses a config with any
+    of these (`dropped: <id>`, `rfa_context: <entry>`) until a person checks them.
+  - `rfa_context_sources` (on a drafted config's own `rfa_context`): a list of
+    `{says, source}`, one per statement. `says` is the statement as written in
+    `rfa_context`; `source` is an 8-to-60-word verbatim quote it rests on. Together the
+    `says` entries must cover `rfa_context`. The check confirms each quote is in the
+    solicitation, not that the statement stays within it; the notes list each pair
+    under "Program context sources" for a person to read. The engine ignores the key.
 - `heading_patterns_replace` (with `extends`): `true` uses this file's `heading_patterns`
   alone instead of appending them to the base's.
 - `name`: human label shown in report headers.

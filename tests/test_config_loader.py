@@ -85,6 +85,13 @@ class LoaderTest(unittest.TestCase):
         cfg = cl.load_config(self.child(text.split("\n", 1)[1]))
         self.assertEqual(cl.unverified_criteria(cfg), ["C", "dropped: b"])
 
+    def test_unverified_reports_context_statements(self):
+        from trace_check import mark_unverified
+        text = ("extends: agencies/base.yaml\nrfa_context: X.\n")
+        text = mark_unverified(text, [], contexts=["statement 2"])
+        cfg = cl.load_config(self.child(text.split("\n", 1)[1]))
+        self.assertEqual(cl.unverified_criteria(cfg), ["rfa_context: statement 2"])
+
     def test_unknown_override_id_lists_valid_ids(self):
         with self.assertRaises(cl.ConfigError) as cm:
             cl.load_config(self.child("criteria_override:\n  zz: {max: 1}\n"))
