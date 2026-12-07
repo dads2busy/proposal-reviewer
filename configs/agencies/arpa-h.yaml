@@ -1,0 +1,121 @@
+# ARPA-H base: the standing evaluation criteria of ARPA-H Innovative Solutions
+# Openings (ISOs). A solicitation config extends this file and adds the program's
+# own outline, technical areas and additions to the criteria.
+#
+# SOURCES (retrieved 2026-12-07)
+# - ARPA-H, "ARPA-H 101: Understanding proposal evaluation criteria" (2026-06-22),
+#   https://arpa-h.gov/news-and-events/arpa-h-101-understanding-proposal-evaluation-criteria
+#   says the criteria "are broadly the same" across programs: merit, mission
+#   relevance, team capabilities and experience, and cost.
+# - Five program ISOs, read for the criteria wording and the detection patterns:
+#   IGoR (Appendix C), TIGAR (ARPA-H-SOL-26-144), ADVOCATE (ARPA-H-SOL-26-142),
+#   GIVE (ARPA-H-SOL-25-129) and AIR (ARPA-H-SOL-26-146, Amendment 01). Each lists
+#   its criteria "in descending order of importance": 1 Overall Scientific and
+#   Technical Merit; 2 Proposer's Capabilities and/or Related Experience; 3 Potential
+#   Contribution (and Relevance) to the ARPA-H Mission (and User Experience); 4 Cost/
+#   Price. AIR has no criterion 3; its config drops `arpah.contribution`, quoting its
+#   criteria list.
+#
+# WEIGHTS ARE OURS. ARPA-H publishes no points, only the ranking. 50/30/20 encodes it;
+# read subtotals as relative emphasis, not as a predicted score.
+#
+# COST/PRICE IS OMITTED. It is judged on the Cost Proposal volume, not the Technical
+# and Management Proposal this engine reads; scoring it from the narrative would
+# invent a number. Review the cost volume separately.
+#
+# QUOTES. Each `source` is a run of words found in the ISOs above (TIGAR's PDF drops
+# its "fi" ligatures in extraction, so the merit quote does not trace there). The
+# program adds to each criterion: named key personnel and expertise (Criterion 2),
+# and in GIVE the IP-rights sentence moves from Criterion 1 to Criterion 3. Put such
+# additions in the solicitation config's `criteria_override` look_for.
+#
+# SECTION MAPPING. ARPA-H's Technical and Management Proposal outline differs by
+# program (the office-wide template has four sections, IGoR's Appendix C.1 nine, AIR's
+# eleven, lettered), and each criterion spans several of its sections. So the
+# criteria here read the whole document (`section: "*"`). On a real proposal that
+# truncates; `draft_config.py --revise` replaces each with section-mapped parts in the
+# solicitation config, keeping this file's quote, group and points. Give it the
+# program's proposal template (usually Appendix C.1) when drafting.
+#
+# Reviewed by: (not yet reviewed)
+
+name: "ARPA-H Innovative Solutions Opening: Technical and Management Proposal"
+total_points: 100
+reviewer_role: >
+  an ARPA-H scientific and technical reviewer evaluating a full proposal to an
+  Innovative Solutions Opening, judging each criterion on its own merits against the
+  ISO rather than against other proposals
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+max_section_chars: 64000
+num_ctx: 32768
+
+rfa_context: >
+  ARPA-H funds high-risk, breakthrough-enabling health research under Innovative
+  Solutions Openings. Proposals are evaluated against criteria listed in descending
+  order of importance: overall scientific and technical merit, the proposer's
+  capabilities and related experience, and the potential contribution to the ARPA-H
+  mission. ARPA-H expects technical risk and looks for proposals that identify it and
+  plan its mitigation.
+
+section_groups: {}
+
+section_totals:
+  "Criterion 1: Overall Scientific and Technical Merit": 50
+  "Criterion 2: Proposer's Capabilities and/or Related Experience": 30
+  "Criterion 3: Potential Contribution to the ARPA-H Mission": 20
+
+criteria:
+  - id: arpah.merit
+    section: "*"
+    group: "Criterion 1: Overall Scientific and Technical Merit"
+    name: "Criterion 1: Overall Scientific and Technical Merit"
+    max: 50
+    points_basis: ours
+    source: "elements provided are complete and in a logical sequence with all proposed deliverables clearly defined such that an outcome that achieves the goal"
+    look_for: >
+      A technical approach that is innovative, feasible and complete, and meets the
+      ISO's technical requirements and metrics. Task descriptions and technical
+      elements that are complete and in a logical sequence, with every deliverable,
+      metric and milestone defined, so that an outcome achieving the goal can be
+      expected. Major technical risks identified, with clearly defined and feasible
+      mitigation. Where the ISO asks for it, how the intellectual property rights
+      structure and software components affect commercialization.
+
+  - id: arpah.capabilities
+    section: "*"
+    group: "Criterion 2: Proposer's Capabilities and/or Related Experience"
+    name: "Criterion 2: Proposer's Capabilities and/or Related Experience"
+    max: 30
+    points_basis: ours
+    source: "experience in similar efforts clearly demonstrates an ability to deliver products that meet the proposed technical performance within the proposed budget and schedule"
+    look_for: >
+      A technical team with the expertise and experience to accomplish the proposed
+      tasks. Prior similar efforts, described in full, that show the proposer can
+      deliver products meeting the proposed technical performance within budget and
+      schedule. Expertise to manage cost and schedule. Qualifications of the key
+      personnel the ISO names, such as the Principal Investigator and Project Manager.
+
+  - id: arpah.contribution
+    section: "*"
+    group: "Criterion 3: Potential Contribution to the ARPA-H Mission"
+    name: "Criterion 3: Potential Contribution to the ARPA-H Mission and User Experience"
+    max: 20
+    points_basis: ours
+    source: "applications of the project proposed, including whether such applications"
+    look_for: >
+      Potential future research and development, commercial or clinical applications,
+      including unmet needs they would address and health outcomes they would improve.
+      The potential to transform biomedicine or health care, and an interdisciplinary
+      approach. A solution that contemplates its end users (patients, providers, health
+      systems or payers) and their needs, fits the clinical workflow, and is accessible
+      and affordable.

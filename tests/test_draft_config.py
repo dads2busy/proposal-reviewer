@@ -1029,5 +1029,87 @@ class TestTocLinksAreNotHeadings(unittest.TestCase):
         self.assertEqual(secs["4"]["body"], "Plan text.")
 
 
+
+class TestBaseSplit(unittest.TestCase):
+    """--revise may replace a base criterion with parts in the extending config."""
+    MERIT = "Criterion 1: Overall Scientific and Technical Merit"
+    GROUP = MERIT
+
+    def setUp(self):
+        import config_loader
+        base = config_loader.load_raw(config_loader.CONFIGS_DIR / "agencies/arpa-h.yaml")
+        self.src = next(c for c in base["criteria"] if c["id"] == "arpah.merit")["source"]
+        self.old = {"extends": "agencies/arpa-h.yaml", "name": "P"}
+
+    def part(self, name, section, mx, **kw):
+        c = {"name": name, "section": section, "group": self.GROUP, "max": mx,
+             "points_basis": "ours", "source": self.src, "look_for": "x",
+             "parent": self.MERIT}
+        c.update(kw)
+        return c
+
+    def new(self, *parts, drop=True):
+        n = dict(self.old, criteria=list(parts))
+        if drop:
+            n["criteria_drop"] = [{"id": "arpah.merit",
+                                   "drop_reason": "split into section-mapped parts"}]
+        return n
+
+    def test_a_valid_base_split_is_allowed(self):
+        new = self.new(self.part("Merit: TA1", "4.1", 30), self.part("Merit: risk", "5", 20))
+        self.assertEqual(dc.non_mapping_changes(self.old, new), [])
+
+    def test_parts_must_sum_to_the_base_points(self):
+        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 10))
+        self.assertTrue(any("sum to 40, not 50" in p
+                            for p in dc.non_mapping_changes(self.old, new)))
+
+    def test_parts_keep_the_base_quote(self):
+        new = self.new(self.part("A", "4.1", 30, source="another quote"),
+                       self.part("B", "5", 20))
+        self.assertTrue(any("copy the parent's `source`" in p
+                            for p in dc.non_mapping_changes(self.old, new)))
+
+    def test_parts_without_the_drop_are_refused(self):
+        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 20), drop=False)
+        problems = dc.non_mapping_changes(self.old, new)
+        self.assertIn("criterion 'A' was added", problems)
+
+    def test_a_drop_without_parts_is_refused(self):
+        new = self.new()
+        self.assertTrue(any("drop a base criterion only to split it" in p
+                            for p in dc.non_mapping_changes(self.old, new)))
+
+    def test_the_split_config_merges_to_the_same_total(self):
+        import config_loader
+        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 20))
+        merged = config_loader.resolve_extends(new)
+        self.assertEqual(sum(c["max"] for c in merged["criteria"]), 100)
+        self.assertNotIn(self.MERIT, [c["name"] for c in merged["criteria"]])
+
+    def test_revise_prompt_explains_base_splits(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        self.assertIn("split into section-mapped parts", " ".join(revise.split()))
+
+
+class TestArpaHBase(unittest.TestCase):
+    def test_detects_an_iso_and_not_a_darpa_baa(self):
+        iso = ("ARPA-H-SOL-26-144 Innovative Solutions Opening ... listed in descending "
+               "order of importance. Criterion 2: Proposer's Capabilities and/or "
+               "Related Experience. ARPA-H mission.")
+        self.assertEqual(dc.detect_sponsor(iso)[0], "agencies/arpa-h.yaml")
+        baa = ("DARPA Broad Agency Announcement HR001126S0001. Advanced Research "
+               "Projects Agency ... descending order of importance. Proposer's "
+               "Capabilities and/or Related Experience.")
+        self.assertNotEqual(dc.detect_sponsor(baa)[0], "agencies/arpa-h.yaml")
+
+    def test_base_points_follow_the_ranking(self):
+        import config_loader
+        base = config_loader.load_config(config_loader.CONFIGS_DIR / "agencies/arpa-h.yaml")
+        maxes = [c["max"] for c in base["criteria"]]
+        self.assertEqual(maxes, sorted(maxes, reverse=True))
+        self.assertEqual(sum(maxes), base["total_points"])
+
+
 if __name__ == "__main__":
     unittest.main()

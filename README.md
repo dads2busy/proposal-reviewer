@@ -213,8 +213,12 @@ Ollama model instead.
    split a criterion that spans several sections (or the whole document) into
    parts, one per section, whose points sum to the original's. The dry run lists
    "Sections no criterion reads", which the model uses to cover the whole proposal.
-   The script checks the points and that each part keeps the original quote; read
-   the split to check that each part covers the right part of the criterion.
+   A base criterion can be split too: the config drops it with
+   `drop_reason: "split into section-mapped parts"` and lists the parts. This is
+   how an ARPA-H config maps the base's three whole-proposal criteria to the
+   program's outline. The script checks the points and that each part keeps the
+   original quote; read the split to check that each part covers the right part
+   of the criterion.
 4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
    files (`.gitignore` excludes those).

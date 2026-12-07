@@ -131,6 +131,15 @@ SPONSORS = [
      "propose": r"\bHT9425-?\d{2}-?[A-Z0-9]|Congressionally Directed Medical Research Programs",
      "confirm": r"(?s)(?=.*\bCDMRP\b)(?=.*Peer Review Criteria)",
      "label": "DoD CDMRP"},
+    {"base": "agencies/arpa-h.yaml",
+     # ISO numbers (ARPA-H-SOL-26-144) or the agency's name propose it; IGoR's
+     # Appendix A carries only "ARPA-H" in its opening pages. Confirm needs the
+     # capabilities criterion and the ranking sentence that every ISO read carries,
+     # together with "ARPA-H", since DARPA BAAs use the same criterion names.
+     "propose": r"ARPA-H-SOL-\d|Advanced Research Projects Agency for Health|\bARPA-H\b",
+     "confirm": r"(?s)(?=.*Proposer.s Capabilities and/or Related Experience)"
+                r"(?=.*descending\s+order\s+of\s+importance)(?=.*\bARPA-H\b)",
+     "label": "ARPA-H"},
     {"base": "agencies/gates.yaml",
      # The foundation's name proposes it. Confirm needs the Grand Challenges program
      # and the "Rules & Guidelines" document that each call carries, with the
@@ -357,6 +366,44 @@ def _split_parts(o, n):
     return done_r, done_a, problems
 
 
+def _drop_ids(cfg):
+    return [str(d.get("id")) if isinstance(d, dict) else str(d)
+            for d in cfg.get("criteria_drop") or []]
+
+
+def _base_splits(old, new):
+    """Base criteria that `new` drops and replaces with parts of its own.
+
+    Returns (split_ids, handled_added_names, problems). A new `criteria_drop`
+    entry counts as a split only when the config's own criteria hold parts whose
+    `parent` is the base criterion's name; the parts are checked against the
+    criterion as merged (base plus any override), as _split_parts checks a split
+    of the config's own criterion. Any other new drop is a change."""
+    added = [i for i in _drop_ids(new) if i not in _drop_ids(old)]
+    if not added or not old.get("extends"):
+        return set(), set(), []
+    try:
+        merged = config_loader.resolve_extends(old)
+    except config_loader.ConfigError:
+        return set(), set(), []
+    by_id = {str(c.get("id")): c for c in merged.get("criteria") or []
+             if isinstance(c, dict) and c.get("id")}
+    own = _by_name(new.get("criteria"))
+    ids, names, problems = set(), set(), []
+    for i in added:
+        parent = by_id.get(i)
+        if not parent:
+            continue
+        pname = str(parent.get("name") or i)
+        if not any(str(c.get("parent")) == pname for c in own.values()):
+            continue
+        _, done_a, probs = _split_parts({pname: parent}, own)
+        ids.add(i)
+        names |= done_a
+        problems += probs
+    return ids, names, problems
+
+
 def non_mapping_changes(old, new):
     """Problems for every difference between two config dicts (the file as read,
     before any merge) outside the section mapping.
@@ -367,6 +414,8 @@ def non_mapping_changes(old, new):
     trace marks or entries in `unverified_drops` and `unverified_context` is ignored;
     removing them is a change."""
     out = []
+    base_ids, base_parts, base_problems = _base_splits(old, new)
+    out += base_problems
     for key in ("unverified_drops", "unverified_context"):
         lost = [d for d in old.get(key) or [] if d not in (new.get(key) or [])]
         if lost:
@@ -388,10 +437,25 @@ def non_mapping_changes(old, new):
                     out += _fields_changed(f"criterion {name!r}", o[name], n[name],
                                            trace_check.MAPPING_KEYS)
             out += [f"criterion {name!r} was added" for name in n
-                    if name not in o and name not in split_a]
+                    if name not in o and name not in split_a
+                    and name not in base_parts]
+        elif k == "criteria_drop":
+            o_ids, n_ids = _drop_ids(old), _drop_ids(new)
+            out += [f"base criterion {i!r} is no longer dropped" for i in o_ids
+                    if i not in n_ids]
+            out += [f"`criteria_drop` added {i!r}; drop a base criterion only to "
+                    "split it into parts that name it as `parent`"
+                    for i in n_ids if i not in o_ids and i not in base_ids]
+            o_by = {str(d.get("id")): d for d in old.get(k) or [] if isinstance(d, dict)}
+            for d in new.get(k) or []:
+                if isinstance(d, dict) and str(d.get("id")) in o_by \
+                        and d != o_by[str(d.get("id"))]:
+                    out.append(f"`criteria_drop` entry {d.get('id')!r} changed")
         elif k == "criteria_override":
             o, n = old.get(k) or {}, new.get(k) or {}
             for oid in list(o) + [i for i in n if i not in o]:
+                if str(oid) in base_ids and oid not in n:
+                    continue  # its criterion was split; the parts carry the override
                 a, b = o.get(oid) or {}, n.get(oid) or {}
                 out += _fields_changed(f"criteria_override {oid}", a, b,
                                        trace_check.MAPPING_KEYS)
@@ -418,7 +482,8 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
                  + "\n".join(headings))
     text += ("\n\nChange only what the mapping needs: `section`, `group`, "
              "`heading_patterns`, `heading_patterns_replace`, `stop_marker`, "
-             "`max_section_chars`, `num_ctx` and `section_groups`, plus "
+             "`max_section_chars`, `num_ctx` and `section_groups`, a "
+             "`criteria_drop` entry for a base criterion you split, plus "
              "`criteria_override` entries "
              "that hold only `section` and `group`. Keep every criterion, point "
              "value and look_for as it is, with one exception: a criterion may be "

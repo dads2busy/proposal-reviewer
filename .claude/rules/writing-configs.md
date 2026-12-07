@@ -41,7 +41,11 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   - `parent`: the sponsor's criterion name that a `split` criterion belongs to. A
     `--revise` split of a criterion into section-mapped parts also sets `parent` (to the
     replaced criterion's name) on each part, keeps its `source`, `group` and
-    trace mark, and keeps `points_basis` (`split` if it was `published`).
+    trace mark, and keeps `points_basis` (`split` if it was `published`). A base
+    criterion is split the same way, with a `criteria_drop` entry
+    (`drop_reason: "split into section-mapped parts"`) and the parts in this file's
+    `criteria`; `agencies/arpa-h.yaml` relies on it, since ARPA-H's outline differs
+    by program.
   - `drop_reason`: on a `criteria_drop` entry, in place of `source`, when no quote
     supports the drop.
   - `trace: unverified`: inserted after a criterion's `name:` line by `mark_unverified`

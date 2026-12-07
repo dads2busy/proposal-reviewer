@@ -178,8 +178,12 @@ Work in this order:
 2. **Split where a criterion spans several sections.** A criterion with
    `section: "*"`, or one whose section holds several of the sections named in step
    1, is scored on more text than it should be, or on the opening pages only. In a
-   config's own `criteria` list (not a base criterion), you may replace it with two
-   or more parts, one for each section that covers a part of it. Each part gets its
+   config's own `criteria` list, you may replace it with two or more parts, one for
+   each section that covers a part of it. A base criterion (from the merged config)
+   may be split the same way: add `{id: <its id>, drop_reason: "split into
+   section-mapped parts"}` to `criteria_drop`, and put the parts in this file's
+   `criteria`, with the merged config's `name`, `source`, `group` and
+   `points_basis` for that criterion as the parent's. Each part gets its
    own `name`, a `section` that exists in the draft, a `look_for` for what reviewers
    seek in that section, and `parent:` set to the name of the criterion it
    replaces. Copy the parent's `source` and `group` unchanged. Set `points_basis` to
