@@ -39,7 +39,7 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     `ours` (the sponsor gave no points; the value is our weighting, and is listed for
     review). A child criterion without it is an error.
   - `parent`: the sponsor's criterion name that a `split` criterion belongs to. A
-    `--revise` split of a whole-document criterion also sets `parent` (to the
+    `--revise` split of a criterion into section-mapped parts also sets `parent` (to the
     replaced criterion's name) on each part, keeps its `source`, `group` and
     trace mark, and keeps `points_basis` (`split` if it was `published`).
   - `drop_reason`: on a `criteria_drop` entry, in place of `source`, when no quote

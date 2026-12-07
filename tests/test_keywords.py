@@ -59,5 +59,19 @@ class TestKeywordsSeeAppendices(unittest.TestCase):
         self.assertNotIn("Data Management", scored)
 
 
+class TestDryRunUnreadSections(unittest.TestCase):
+    def test_sections_no_criterion_reads_are_listed(self):
+        import tempfile
+        from draft_config import run_dry_run
+        doc = "# 1 Aims\nText.\n\n# 2 Plan\nMore.\n\n# 3 Team\nPeople.\n"
+        cfg = {"criteria": [{"section": "1", "name": "A", "max": 5, "look_for": "x"},
+                            {"section": "3", "name": "T", "max": 5, "look_for": "x"}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.md"
+            p.write_text(doc)
+            report, _ = run_dry_run(cfg, p)
+        self.assertIn("Sections no criterion reads: ['2']", report)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -270,7 +270,7 @@ def base_rel(base_path):
 # file-level mapping controls, which an override has no use for.
 MAPPING_KEYS = trace_check.MAPPING_KEYS | {
     "heading_patterns", "heading_patterns_replace", "stop_marker",
-    "max_section_chars", "num_ctx"}
+    "max_section_chars", "num_ctx", "section_groups"}
 _IGNORED_KEYS = {"trace", "unverified_drops", "unverified_context"}
 
 
@@ -311,7 +311,9 @@ def _split_basis(parent_basis):
 
 
 def _split_parts(o, n):
-    """Whole-document criteria of `o` that `n` replaces with section-mapped parts.
+    """Criteria of `o` that `n` replaces with section-mapped parts: a whole-document
+    criterion, or one whose section turns out to hold several sections once
+    `heading_patterns` name them.
 
     Returns (handled_removed, handled_added, problems). A part names the criterion
     it replaces in `parent`, maps to a real section, and keeps the parent's
@@ -327,9 +329,6 @@ def _split_parts(o, n):
         if not parts:
             continue
         where = f"split of {r!r}"
-        if str(parent.get("section")) != "*":
-            problems.append(f"{where}: only a whole-document criterion "
-                            "(`section: \"*\"`) may be split")
         if len(parts) < 2:
             problems.append(f"{where}: give at least two parts, or keep the criterion")
         basis = _split_basis(parent.get("points_basis"))
@@ -419,10 +418,10 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
                  + "\n".join(headings))
     text += ("\n\nChange only what the mapping needs: `section`, `group`, "
              "`heading_patterns`, `heading_patterns_replace`, `stop_marker`, "
-             "`max_section_chars` and `num_ctx`, plus `criteria_override` entries "
+             "`max_section_chars`, `num_ctx` and `section_groups`, plus "
+             "`criteria_override` entries "
              "that hold only `section` and `group`. Keep every criterion, point "
-             "value and look_for as it is, with one exception: a criterion with "
-             "`section: \"*\"` that the dry run marks `⚠ TRUNCATED` may be "
+             "value and look_for as it is, with one exception: a criterion may be "
              "replaced by parts, as the instructions above describe. Keep every "
              "`trace: unverified` line and the `unverified_drops` list as they are.")
     return text + "\n\n" + attach("writing-configs.md", schema_text)

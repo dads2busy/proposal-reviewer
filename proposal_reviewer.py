@@ -609,6 +609,11 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
         flag = "  ⚠ TRUNCATED" if len(body) > max_chars else ""
         print(f"{str(crit.get('section')):>8}  {'yes' if body else 'NO':>5}  "
               f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} (/{crit['max']}){flag}")
+    used = {str(c.get("section")) for c in cfg["criteria"]}
+    unread = [s for s in sorted(sections) if s not in used and sections[s]["body"].strip()]
+    if unread:
+        note = " (whole-document criteria aside)" if used & {"*", "all"} else ""
+        print(f"\nSections no criterion reads{note}: {unread}")
     _, pct, missing = keyword_scan(keyword_text if keyword_text is not None
                                    else full_text, cfg.get("keywords", []))
     print(f"\nKeyword coverage: {pct:.0f}%  |  missing: {[m[0] for m in missing]}")

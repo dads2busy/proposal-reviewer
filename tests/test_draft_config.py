@@ -912,13 +912,25 @@ class TestReviseSplit(unittest.TestCase):
             self.part("B", "4.2", 20, points_basis="split")]}
         self.assertEqual(dc.non_mapping_changes(old, new), [])
 
-    def test_only_whole_document_criteria_may_be_split(self):
-        parent = dict(self.PARENT, section="4")
+    def test_a_mapped_criterion_may_be_split_again(self):
+        parent = dict(self.PARENT, section="3")
         old = {"name": "C", "criteria": [parent]}
-        new = {"name": "C", "criteria": [self.part("A", "4.1", 20),
-                                         self.part("B", "4.2", 20)]}
-        self.assertTrue(any("only a whole-document criterion" in p
-                            for p in dc.non_mapping_changes(old, new)))
+        new = {"name": "C",
+               "heading_patterns": [{"pattern": "^TA1", "id": "4.1"}],
+               "criteria": [self.part("A", "3", 10), self.part("B", "4.1", 30)]}
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_section_groups_is_a_mapping_change(self):
+        old = {"name": "C", "section_groups": {"1": "G"}}
+        new = {"name": "C", "section_groups": {"1": "G", "4": "G"}}
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_revise_prompt_names_sections_before_splitting(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(revise.split())
+        self.assertIn("**Name the sections.**", flat)
+        self.assertIn('"Sections no criterion reads"', flat)
+        self.assertLess(flat.index("Name the sections"), flat.index("Split where"))
 
     def test_a_trace_mark_carries_to_every_part(self):
         parent = dict(self.PARENT, trace="unverified")

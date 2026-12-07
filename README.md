@@ -207,10 +207,12 @@ Ollama model instead.
    which dry-runs the config, sends the result and the draft's headings to the
    model, writes the corrected config (keeping the old one as `.yaml.bak`) and
    dry-runs it again. Repeat until the mapping is clean, or edit the YAML by hand.
-   A whole-document criterion (`section: "*"`) that is truncated may be split into
-   parts, one per section, whose points sum to the original's. The script checks
-   the points and that each part keeps the original quote; read the split to check
-   that each part covers the right part of the criterion.
+   The model may first name unnumbered subheadings with `heading_patterns`, then
+   split a criterion that spans several sections (or the whole document) into
+   parts, one per section, whose points sum to the original's. The dry run lists
+   "Sections no criterion reads", which the model uses to cover the whole proposal.
+   The script checks the points and that each part keeps the original quote; read
+   the split to check that each part covers the right part of the criterion.
 4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
    files (`.gitignore` excludes those).

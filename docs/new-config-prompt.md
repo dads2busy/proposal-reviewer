@@ -159,16 +159,32 @@ attached for reference. Do not edit the base, and do not change any other field 
 override or a criterion; a reply that does will be sent back. Keep every
 `trace: unverified` line and the `unverified_drops` list as they are.
 
-A criterion with `section: "*"` that the dry run marks `⚠ TRUNCATED` is scored on
-the opening pages only. In a config's own `criteria` list (not a base criterion), you
-may replace it with two or more parts, one for each section that covers a part of
-it. Each part gets its own `name`, a `section` that exists in the draft, a `look_for`
-for what reviewers seek in that section, and `parent:` set to the name of the
-criterion it replaces. Copy the parent's `source` and `group` unchanged. Set
-`points_basis` to `split` if the parent's was `published` or `split`, and otherwise
-keep the parent's. The parts' `max` values must sum to the parent's `max`; divide
-them by how much of the criterion each section carries. List the split in your
-explanation, part by part.
+Work in this order:
+
+1. **Name the sections.** The heading lines of the draft are attached. If a numbered
+   section holds unnumbered subheadings that a criterion would score separately
+   (for example one subheading per technical area), write `heading_patterns` that
+   give each its own id, such as `4.1`, `4.2`. Make each pattern match only its
+   heading line.
+2. **Split where a criterion spans several sections.** A criterion with
+   `section: "*"`, or one whose section holds several of the sections named in step
+   1, is scored on more text than it should be, or on the opening pages only. In a
+   config's own `criteria` list (not a base criterion), you may replace it with two
+   or more parts, one for each section that covers a part of it. Each part gets its
+   own `name`, a `section` that exists in the draft, a `look_for` for what reviewers
+   seek in that section, and `parent:` set to the name of the criterion it
+   replaces. Copy the parent's `source` and `group` unchanged. Set `points_basis` to
+   `split` if the parent's was `published` or `split`, and otherwise keep the
+   parent's. The parts' `max` values must sum to the parent's `max`; divide them by
+   how much of the criterion each section carries.
+3. **Cover the proposal.** "Sections no criterion reads" in the dry run lists
+   sections that no criterion scores. Give a part to each that holds material a
+   criterion asks about; leave out references and administrative sections.
+4. **Fit the largest section.** If a section is still `⚠ TRUNCATED`, raise
+   `max_section_chars` above its length and `num_ctx` with it: at least
+   `max_section_chars / 4 + 2500`.
+
+List each change in your explanation, part by part.
 
 [paste dry-run output here]
 
