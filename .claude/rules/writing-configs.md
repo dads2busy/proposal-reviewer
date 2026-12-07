@@ -24,6 +24,23 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   An unknown id is an error that lists the valid ids.
 - `criteria_override` (with `extends`): map of base criterion `id` to the fields to
   replace, for example `c: {max: 9}`. Other fields of that criterion are kept.
+- Trace fields, written by `draft_config.py` and checked by `trace_check.py` against the
+  solicitation (`check_trace`):
+  - `source` (per criterion, also on a `criteria_override` that changes more than
+    `section` or `group`): a verbatim quote of 8 to 60 words from the solicitation.
+    Ligatures, soft hyphens, line-break hyphenation and page headers inside the quote's
+    span are tolerated.
+  - `points_basis`: `published` (`max` appears in `source`, a `%` after it counts),
+    `split` (the sponsor gives one figure for several criteria; each needs `parent`, and
+    the criteria sharing a parent sum to a figure found in every one of their sources) or
+    `ours` (the sponsor gave no points; the value is our weighting, and is listed for
+    review). A child criterion without it is an error.
+  - `parent`: the sponsor's criterion name that a `split` criterion belongs to.
+  - `drop_reason`: on a `criteria_drop` entry, in place of `source`, when no quote
+    supports the drop.
+  - `trace: unverified`: inserted after a criterion's `name:` line by `mark_unverified`
+    when its trace check failed, so the criterion can be found and fixed by hand.
+    Only `criteria` items are marked; override and drop problems are reported only.
 - `heading_patterns_replace` (with `extends`): `true` uses this file's `heading_patterns`
   alone instead of appending them to the base's.
 - `name`: human label shown in report headers.

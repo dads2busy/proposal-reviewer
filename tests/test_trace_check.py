@@ -1,0 +1,130 @@
+import unittest
+
+import yaml
+
+import trace_check as tc
+
+TEXT = ("Criterion 1: Significance (up to 25 points). Reviewers will assess whether the "
+        "proposed work addresses an important problem for the agency mission. "
+        "Approach carries 25 points in total.")
+SRC = "Reviewers will assess whether the proposed work addresses an important problem for the agency mission"
+
+
+def crit(name="Significance", **kw):
+    d = {"name": name, "section": "1", "max": 25, "look_for": "x",
+         "source": "Significance (up to 25 points). " + SRC, "points_basis": "published"}
+    d.update(kw)
+    return d
+
+
+class TraceTests(unittest.TestCase):
+    def test_exact_quote_found(self):
+        self.assertTrue(tc.quote_found(SRC, tc.normalize(TEXT)))
+
+    def test_quote_not_in_text_is_error(self):
+        r = tc.check_trace({"criteria": [crit(source="Reviewers will not assess whether the work "
+                                                    "addresses any problem for the agency mission today")]}, TEXT)
+        self.assertTrue(r.errors)
+        self.assertEqual(r.unverified, ["Significance"])
+
+    def test_ligature_nbsp_hyphenation_page_header(self):
+        text = "The pro-\nposal must de­scribe the ﬁnal plan.\nNSF 26-512   Page 7\nfor dissemination"
+        q = "The proposal must describe the final plan for dissemination"
+        self.assertTrue(tc.quote_found(q, tc.normalize(text)))
+        self.assertTrue(tc.quote_found("a b", tc.normalize("a b")))
+
+    def test_too_short_quote_is_error(self):
+        r = tc.check_trace({"criteria": [crit(source="Intellectual Merit")]}, "Intellectual Merit")
+        self.assertTrue(any("words" in e for e in r.errors))
+
+    def test_too_long_quote_is_error(self):
+        words = " ".join(f"w{i}" for i in range(61))
+        r = tc.check_trace({"criteria": [crit(source=words)]}, words)
+        self.assertTrue(any("words" in e for e in r.errors))
+
+    def test_published_max_must_appear(self):
+        self.assertEqual(tc.check_trace({"criteria": [crit()]}, TEXT).errors, [])
+        r = tc.check_trace({"criteria": [crit(max=20)]}, TEXT)
+        self.assertTrue(any("20" in e for e in r.errors))
+
+    def test_percentage_counts_as_published(self):
+        t = "Criterion 1 (50%) covers the plan that reviewers will assess for the whole agency mission here"
+        c = crit(max=50, source=t)
+        self.assertEqual(tc.check_trace({"criteria": [c]}, t).errors, [])
+
+    def test_split_sums_to_parent_figure(self):
+        src = "Approach carries 25 points in total and reviewers will weigh each part of the work plan"
+        def pair(a, b):
+            return {"criteria": [
+                crit("A", max=a, source=src, points_basis="split", parent="Approach"),
+                crit("B", max=b, source=src, points_basis="split", parent="Approach")]}
+        self.assertEqual(tc.check_trace(pair(15, 10), src).errors, [])
+        self.assertTrue(tc.check_trace(pair(15, 15), src).errors)
+
+    def test_split_requires_parent(self):
+        r = tc.check_trace({"criteria": [crit(points_basis="split")]}, TEXT)
+        self.assertTrue(any("parent" in e for e in r.errors))
+
+    def test_missing_points_basis_is_error(self):
+        c = crit()
+        del c["points_basis"]
+        self.assertTrue(tc.check_trace({"criteria": [c]}, TEXT).errors)
+
+    def test_mapping_only_override_needs_no_source(self):
+        child = {"criteria_override": {"a": {"section": "2"}, "b": {"group": "G", "section": "3"}}}
+        self.assertEqual(tc.check_trace(child, TEXT).errors, [])
+
+    def test_content_override_needs_source(self):
+        child = {"criteria_override": {"a": {"max": 25}}}
+        self.assertTrue(tc.check_trace(child, TEXT).errors)
+        child = {"criteria_override": {"a": {"max": 25, "source": SRC + " 25", "points_basis": "published"}}}
+        self.assertEqual(tc.check_trace(child, TEXT + " 25").errors, [])
+
+    def test_drop_needs_source_or_reason(self):
+        child = {"criteria_drop": [{"id": "x"}]}
+        self.assertTrue(tc.check_trace(child, TEXT).errors)
+        child = {"criteria_drop": [{"id": "x", "drop_reason": "not scored"}]}
+        self.assertEqual(tc.check_trace(child, TEXT).errors, [])
+        child = {"criteria_drop": [{"id": "x", "source": SRC}]}
+        self.assertEqual(tc.check_trace(child, TEXT).errors, [])
+        child = {"criteria_drop": [{"id": "x", "source": "Reviewers will never assess anything at all about the mission"}]}
+        self.assertTrue(tc.check_trace(child, TEXT).errors)
+
+    def test_ours_listed(self):
+        c = crit("Ours one", points_basis="ours", max=7)
+        r = tc.check_trace({"criteria": [c]}, TEXT)
+        self.assertEqual(r.ours, ["Ours one"])
+        self.assertEqual(r.errors, [])
+
+
+class MarkTests(unittest.TestCase):
+    YAML = """name: T
+criteria:
+  # first
+  - name: "Quoted: one"
+    section: "1"  # keep
+    max: 5
+  - name: Plain two
+    section: "2"
+    max: 5
+"""
+
+    def test_mark_unverified_keeps_comments(self):
+        out = tc.mark_unverified(self.YAML, ["Quoted: one"])
+        self.assertIn("# first", out)
+        self.assertIn("# keep", out)
+        data = yaml.safe_load(out)
+        self.assertEqual(data["criteria"][0]["trace"], "unverified")
+        self.assertNotIn("trace", data["criteria"][1])
+
+    def test_mark_unquoted_name(self):
+        data = yaml.safe_load(tc.mark_unverified(self.YAML, ["Plain two"]))
+        self.assertEqual(data["criteria"][1]["trace"], "unverified")
+
+    def test_unknown_name_raises(self):
+        with self.assertRaises(ValueError):
+            tc.mark_unverified(self.YAML, ["Nope"])
+
+
+if __name__ == "__main__":
+    unittest.main()
