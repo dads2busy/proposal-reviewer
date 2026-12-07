@@ -92,6 +92,10 @@ stop_marker: "# References"
 max_section_chars: 64000
 num_ctx: 32768
 
+# The Resource Sharing Plan applies only to applications that produce resources
+# to share, such as model organisms or genomic data. A solicitation config lists
+# it in required_elements only when the solicitation requires it of every
+# application.
 rfa_context: >
   NIH evaluates research project grant applications for scientific and technical
   merit with two questions: should the proposed research project be conducted, and

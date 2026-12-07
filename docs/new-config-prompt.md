@@ -87,7 +87,11 @@ Rules:
    enough to avoid false matches.
 8. **`rfa_context`**: one or two paragraphs summarizing the program's goals, scope
    and anything out of scope, in plain language. Every statement must come from
-   the solicitation.
+   the solicitation. Take it from the program description, eligibility and review
+   sections. Leave out funding conditions and award terms, such as policy
+   restrictions on what an award may fund or post-award requirements, and list
+   them in your notes instead: the reviewing models read `rfa_context` with every
+   criterion, and these are not review criteria.
 9. **`reviewer_role`**: describe the reviewer this sponsor uses, for example "an NSF
    panelist reviewing a CAREER proposal".
 10. **`models` and `providers`**: copy them unchanged from `arpa-h-igor.yaml`. Never
@@ -204,8 +208,13 @@ a `name`, and it holds only what differs from the base. Rules:
 9. **Describe the program.** Write `rfa_context`: one or two paragraphs on this
    program's goals, scope and what it does not fund, in plain language. Every
    statement must come from the solicitation; if it does not say what the program
-   excludes, leave that out. The script adds it after the base's sponsor
-   framing. Write it even when the solicitation adds no criteria.
+   excludes, leave that out. Take it from the program description, eligibility
+   and review sections. Leave out funding conditions and award terms, such as
+   policy restrictions on what an award may fund or post-award requirements, and
+   list them in your notes instead: the reviewing models read `rfa_context` with
+   every criterion, and these are not review criteria. The script adds it after
+   the base's sponsor framing. Write it even when the solicitation adds no
+   criteria.
 10. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
