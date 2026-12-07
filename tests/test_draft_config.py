@@ -692,6 +692,23 @@ class TestDraftPromptRules(unittest.TestCase):
         self.assertEqual(
             len([w for w in warnings if "applies only to some proposals" in w]), 1)
 
+    def test_prohibition_keyword_is_a_warning(self):
+        cfg = good()
+        cfg["keywords"] = [
+            {"pattern": "foreign subaward", "category": "Compliance",
+             "label": "Foreign subaward (prohibited)"},
+            {"pattern": "data management plan", "category": "Attachments"}]
+        _, warnings = dc.check_config(cfg)
+        hits = [w for w in warnings if "must not contain" in w]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("foreign subaward", hits[0])
+
+    def test_prompts_rule_out_prohibition_keywords(self):
+        draft, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        for prompt in (draft, extend):
+            self.assertIn("something the solicitation prohibits",
+                          " ".join(prompt.split()))
+
     def test_unconditional_required_elements_pass(self):
         cfg = good()
         cfg["required_elements"] = ["Data Management Plan", "Letters of Support"]

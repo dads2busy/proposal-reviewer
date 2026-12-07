@@ -78,6 +78,13 @@ _CONDITIONAL = re.compile(r"\b(if applicable|if appropriate|as appropriate|"
                           r"if needed|as needed|when applicable|where applicable|"
                           r"optional|for certain)\b", re.I)
 
+# Words that mark a keyword as something a proposal must NOT contain. The scan
+# reports a pattern it does not find as a gap, so such a keyword would flag
+# every compliant proposal and could recommend adding the prohibited thing.
+_PROHIBITION = re.compile(r"\b(prohibit\w*|not allowed|disallowed|not permitted|"
+                          r"forbidden|noncompliant|non-compliant|must not|"
+                          r"may not|violation)\b", re.I)
+
 CDC_REQUIRED = {"data management plan", "letter of support", "letters of support",
                 "organizational chart", "org chart"}
 
@@ -508,6 +515,14 @@ def _check(cfg, base):
             elif totals[g] != s:
                 warnings.append(f"section_totals gives {g!r} {totals[g]} points, "
                                 f"but its criteria sum to {s}.")
+
+    for k in cfg.get("keywords") or []:
+        said = f"{k.get('label') or ''} {k.get('category') or ''}"
+        if _PROHIBITION.search(said):
+            warnings.append(f"Keyword {k.get('pattern')!r} marks something a "
+                            "proposal must not contain. The scan reports a missing "
+                            "pattern as a gap, so remove it and mention the "
+                            "prohibition in rfa_context or the notes.")
 
     req = {str(r).lower() for r in cfg.get("required_elements") or []}
     for r in sorted(req):

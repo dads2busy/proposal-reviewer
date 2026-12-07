@@ -80,7 +80,10 @@ Rules:
    contains. Do not turn an instruction to applicants, such as "list five
    keywords", into a pattern, and do not add topic words that only some proposals
    would use. Avoid abbreviations of three letters or fewer, such as "ai", which
-   match inside other words. Patterns are lowercase regexes. Keep them specific
+   match inside other words. Never add a pattern for something the solicitation
+   prohibits: the scan reports a pattern it does not find as missing, so it
+   would flag every compliant proposal. State prohibitions in `rfa_context`
+   instead. Patterns are lowercase regexes. Keep them specific
    enough to avoid false matches.
 8. **`rfa_context`**: one or two paragraphs summarizing the program's goals, scope
    and anything out of scope, in plain language. Every statement must come from
@@ -191,7 +194,10 @@ a `name`, and it holds only what differs from the base. Rules:
    compliant proposal itself contains, not an instruction to applicants such as
    "list five keywords", and not a topic word that only some proposals would use.
    Avoid abbreviations of three letters or fewer, such as "ai", which match inside
-   other words. `required_elements` lists only what every proposal must
+   other words. Never add a keyword for something the solicitation prohibits: the
+   scan reports a pattern it does not find as missing, so it would flag every
+   compliant proposal. State prohibitions in `rfa_context` instead.
+   `required_elements` lists only what every proposal must
    include; leave out conditional items ("if applicable", "as appropriate") and
    mention them in your notes. Do not set `models` or `providers`; the base
    supplies them.
