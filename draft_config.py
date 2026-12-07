@@ -83,7 +83,13 @@ SYSTEM = ("You write YAML configuration files for a grant-proposal compliance "
 # One row per sponsor with a base under configs/agencies/. `propose` is searched in
 # the first 20000 characters, `confirm` in the whole text; a base is used only when
 # exactly one row passes both. Rows are added together with their base file.
-SPONSORS = []
+SPONSORS = [
+    {"base": "agencies/nsf.yaml",
+     "propose": r"Program Solicitation\s+NSF\s*\d{2}-\d{3}|National Science Foundation",
+     "confirm": r"National Science Board.{0,3}approved merit review criteria"
+                r"|PAPPG Chapter II\.[A-D]\.2\.d\(i\)",
+     "label": "NSF"},
+]
 PROPOSE_CHARS = 20000
 
 

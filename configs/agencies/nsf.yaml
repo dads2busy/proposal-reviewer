@@ -1,0 +1,221 @@
+# NSF base: the standing review criteria and Project Description outline that apply
+# to NSF proposals. A solicitation config extends this file and adds only what the
+# program changes (extra criteria, page limits, required sections).
+#
+# SOURCES (retrieved 2026-12-07)
+# - NSF 24-1, Proposal & Award Policies & Procedures Guide (PAPPG), effective
+#   2024-05-20 (published 2024-01-22):
+#     Chapter II.D.2.d, Project Description:
+#       https://www.nsf.gov/policies/pappg/24-1/ch-2-proposal-preparation
+#     Chapter III.A.2, Merit Review Criteria:
+#       https://www.nsf.gov/policies/pappg/24-1/ch-3-proposal-processing-review
+# - NSF 26-200 (effective 2025-12-08) and NSF 26-202, "Policy Notice: Implementation
+#   of Policy Changes to PAPPG 24-1, Supplement 2" (effective 2026-01-22). They amend
+#   other PAPPG chapters (public access, dissemination, the Data Management and
+#   Sharing Plan); neither changes the criteria or the Project Description headings
+#   used here. NSF deferred a PAPPG 26-1, so 24-1 as supplemented is the version in
+#   effect as of this date. Recheck when NSF issues a replacement.
+# - Program solicitations read for the detection patterns and the criteria wording:
+#   NSF 25-545 (NSF STEM K-12) and NSF 25-515 (Security, Privacy, and Trust in
+#   Cyberspace), both at nsf.gov/funding/opportunities.
+#
+# WEIGHTS ARE OURS. NSF publishes no points. It says "Both criteria are to be given
+# full consideration during the review and decision-making processes" (NSF 25-515,
+# VI.A.2), so Intellectual Merit and Broader Impacts each carry 50. Within each,
+# the five review elements of PAPPG III.A.2 are listed without a ranking. Element 1
+# (the potential to advance knowledge or benefit society) is the criterion's
+# definition and carries the most (15); the plan and its assessment come next (10),
+# then creativity (10), then qualifications (8) and resources (7). Read subtotals as
+# relative emphasis, not as a predicted panel score.
+#
+# SECTION MAPPING. The Project Description is free-form, so the Intellectual Merit
+# criteria read the whole document (`section: "*"`). The one required heading is
+# "Broader Impacts" on its own line (PAPPG II.D.2.d), which gives the Broader Impacts
+# criteria a section of their own ("2"). Results from Prior NSF Support (id "3")
+# is mapped so that it ends that section instead of being absorbed into it.
+# Caution: PAPPG requires the prior-support results to carry their own "Intellectual
+# Merit" and "Broader Impacts" subheadings. If the proposal puts that section before
+# the Broader Impacts section, the first match can land there; the heading pattern
+# rejects a heading with trailing text or punctuation, which covers most of those
+# subheadings, but check `--dry-run`.
+#
+# The criteria of a solicitation that adds its own review criteria (for example
+# "additional program specific criteria") go in the child config.
+#
+# DEFAULT INPUT. A 15-page Project Description is roughly 60k characters, so the
+# section cap and context window are raised from the defaults, as in the IGoR config.
+
+name: "NSF proposal (Intellectual Merit and Broader Impacts)"
+total_points: 100
+reviewer_role: >
+  a National Science Foundation merit reviewer evaluating a proposal against the
+  two National Science Board approved merit review criteria, judging each element
+  on the Project Description rather than against other proposals
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+# The References Cited section is outside the 15-page limit and would otherwise be
+# absorbed by the last section. The leading "# " matches a markdown heading, not a
+# mention of the phrase in prose.
+stop_marker: "# References Cited"
+
+max_section_chars: 64000
+num_ctx: 32768
+
+rfa_context: >
+  NSF evaluates every proposal with two criteria, Intellectual Merit (the potential
+  to advance knowledge) and Broader Impacts (the potential to benefit society and
+  contribute to the achievement of specific, desired societal outcomes), and both
+  are given full consideration. Five elements are used in considering each: the
+  potential of the proposed activity to advance knowledge or benefit society;
+  creative, original, or potentially transformative concepts; a well-reasoned,
+  well-organized plan based on a sound rationale, with a mechanism to assess
+  success; the qualifications of the individual, team, or organization; and
+  adequate resources. The Project Description must contain a separate section
+  labeled "Broader Impacts". Judge only the narrative provided; the budget,
+  biographical sketches, data management and sharing plan and letters are separate
+  documents that are not shown.
+
+heading_patterns:
+  - {pattern: '^[#*\s]*Broader Impacts[*\s]*$', id: "2"}
+  - {pattern: '^[#*\s]*Results from Prior NSF Support[*\s]*$', id: "3"}
+
+section_groups: {}
+
+section_totals:
+  "Intellectual Merit": 50
+  "Broader Impacts": 50
+
+criteria:
+  # ── Intellectual Merit ──
+  - id: nsf.im-advance-knowledge
+    section: "*"
+    group: "Intellectual Merit"
+    name: "Intellectual Merit: potential to advance knowledge"
+    max: 15
+    points_basis: ours
+    source: "The Intellectual Merit criterion encompasses the potential to advance knowledge"
+    look_for: >
+      The potential of the proposed activity to advance knowledge and understanding
+      within its own field or across different fields. A clear statement of the
+      work to be undertaken, its objectives for the period of the proposed work and
+      its expected significance, and the relationship of this work to the present
+      state of knowledge in the field.
+
+  - id: nsf.im-creative
+    section: "*"
+    group: "Intellectual Merit"
+    name: "Intellectual Merit: creative, original, or transformative concepts"
+    max: 10
+    points_basis: ours
+    source: "To what extent do the proposed activities suggest and explore creative, original, or potentially transformative concepts?"
+    look_for: >
+      The extent to which the proposed activities suggest and explore creative,
+      original, or potentially transformative concepts.
+
+  - id: nsf.im-plan
+    section: "*"
+    group: "Intellectual Merit"
+    name: "Intellectual Merit: plan and mechanism to assess success"
+    max: 10
+    points_basis: ours
+    source: "Is the plan for carrying out the proposed activities well-reasoned, well-organized, and based on a sound rationale?"
+    look_for: >
+      A plan for carrying out the proposed activities that is well-reasoned,
+      well-organized, and based on a sound rationale. The plan incorporates a
+      mechanism to assess success.
+
+  - id: nsf.im-qualifications
+    section: "*"
+    group: "Intellectual Merit"
+    name: "Intellectual Merit: qualifications of the team"
+    max: 8
+    points_basis: ours
+    source: "How well qualified is the individual, team, or organization to conduct the proposed activities?"
+    look_for: >
+      How well qualified the individual, team, or organization is to conduct the
+      proposed activities, including the results of any prior NSF support and
+      work in progress by the PI under other support.
+
+  - id: nsf.im-resources
+    section: "*"
+    group: "Intellectual Merit"
+    name: "Intellectual Merit: adequate resources"
+    max: 7
+    points_basis: ours
+    source: "Are there adequate resources available to the PI (either at the home organization or through collaborations) to carry out the proposed activities?"
+    look_for: >
+      Adequate resources available to the PI, at the home organization or through
+      collaborations, to carry out the proposed activities.
+
+  # ── Broader Impacts (the required "Broader Impacts" section of the Project Description) ──
+  - id: nsf.bi-benefit-society
+    section: "2"
+    group: "Broader Impacts"
+    name: "Broader Impacts: potential to benefit society"
+    max: 15
+    points_basis: ours
+    source: "The Broader Impacts criterion encompasses the potential to benefit society and contribute to the achievement of specific, desired societal outcomes."
+    look_for: >
+      The potential of the proposed activity to benefit society or advance desired
+      societal outcomes, stated as specific, desired societal outcomes. A section
+      labeled "Broader Impacts" must be present as a heading on its own line.
+
+  - id: nsf.bi-creative
+    section: "2"
+    group: "Broader Impacts"
+    name: "Broader Impacts: creative, original, or transformative activities"
+    max: 10
+    points_basis: ours
+    source: "To what extent do the proposed activities suggest and explore creative, original, or potentially transformative concepts?"
+    look_for: >
+      The extent to which the broader impacts activities suggest and explore
+      creative, original, or potentially transformative concepts.
+
+  - id: nsf.bi-plan
+    section: "2"
+    group: "Broader Impacts"
+    name: "Broader Impacts: plan and mechanism to assess success"
+    max: 10
+    points_basis: ours
+    source: "Does the plan incorporate a mechanism to assess success?"
+    look_for: >
+      A plan for the broader impacts activities that is well-reasoned,
+      well-organized, and based on a sound rationale, and that incorporates a
+      mechanism to assess success.
+
+  - id: nsf.bi-qualifications
+    section: "2"
+    group: "Broader Impacts"
+    name: "Broader Impacts: qualifications to carry out the activities"
+    max: 8
+    points_basis: ours
+    source: "How well qualified is the individual, team, or organization to conduct the proposed activities?"
+    look_for: >
+      How well qualified the individual, team, or organization is to conduct the
+      proposed broader impacts activities, including any partners named.
+
+  - id: nsf.bi-resources
+    section: "2"
+    group: "Broader Impacts"
+    name: "Broader Impacts: adequate resources"
+    max: 7
+    points_basis: ours
+    source: "Are there adequate resources available to the PI (either at the home organization or through collaborations) to carry out the proposed activities?"
+    look_for: >
+      Adequate resources available to the PI, at the home organization or through
+      collaborations, to carry out the proposed broader impacts activities.
+
+keywords:
+  - {pattern: "broader impacts", category: "Project Description", label: "Broader Impacts section"}
+  - {pattern: "intellectual merit", category: "Project Description", label: "Intellectual Merit"}
+  - {pattern: "results from prior nsf support", category: "Project Description", label: "Results from Prior NSF Support"}
+  - {pattern: "mechanism to assess|assess(ment)? (of )?success|evaluation plan", category: "Review elements", label: "mechanism to assess success"}
