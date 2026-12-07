@@ -30,7 +30,7 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 - Trace fields, written by `draft_config.py` and checked by `trace_check.py` against the
   solicitation (`check_trace`):
   - `source` (per criterion, also on a `criteria_override` that changes more than
-    `section` or `group`): a verbatim quote of 8 to 60 words from the solicitation.
+    `section`, `sections` or `group`): a verbatim quote of 8 to 60 words from the solicitation.
     Ligatures, soft hyphens, line-break hyphenation and page headers inside the quote's
     span are tolerated.
   - `points_basis`: `published` (`max` appears in `source`, a `%` after it counts),
@@ -38,14 +38,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     the criteria sharing a parent sum to a figure found in every one of their sources) or
     `ours` (the sponsor gave no points; the value is our weighting, and is listed for
     review). A child criterion without it is an error.
-  - `parent`: the sponsor's criterion name that a `split` criterion belongs to. A
-    `--revise` split of a criterion into section-mapped parts also sets `parent` (to the
-    replaced criterion's name) on each part, keeps its `source`, `group` and
-    trace mark, and keeps `points_basis` (`split` if it was `published`). A base
-    criterion is split the same way, with a `criteria_drop` entry
-    (`drop_reason: "split into section-mapped parts"`) and the parts in this file's
-    `criteria`; `agencies/arpa-h.yaml` relies on it, since ARPA-H's outline differs
-    by program.
+  - `parent`: the sponsor's criterion name that a `split` criterion belongs to, for a
+    sponsor that publishes one figure shared by several criteria.
   - `drop_reason`: on a `criteria_drop` entry, in place of `source`, when no quote
     supports the drop.
   - `trace: unverified`: inserted after a criterion's `name:` line by `mark_unverified`
@@ -110,10 +104,16 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   `....`) and table-of-contents links (`[TA1. ...](#ta1)`) are skipped. Make the patterns fussy — a loose `^TA4\.` also matches subtask
   labels and padded table cells, and only the FIRST match wins, so a stray hit early in the
   document silently anchors the section in the wrong place. Verify with `--dry-run`.
+- `section_headings` (written by the model during `draft_config.py --revise`, never
+  kept in a saved config): `[{line: <a heading line copied from the draft>, id: "4.1"}]`.
+  The script writes a `heading_patterns` entry for each line and removes the key.
+  Quote each id: unquoted, `4.10` parses as the number 4.1. An entry with an unquoted
+  id, or a line no pattern can find first in the draft, is sent back to the model.
 - `max_section_chars` (optional): per-criterion cap on section text sent to the model.
   Defaults to 14000. Raise it when `--dry-run` flags `⚠ TRUNCATED`. `draft_config.py`
   given `--proposal` raises it (and `num_ctx`) itself to hold the largest section a
   criterion maps to, with a `check:` line; whole-document criteria are left out.
+  A criterion with `sections` counts each of its sections.
 - `num_ctx` (optional): Ollama context window, default 16384 tokens. Raise it *with*
   `max_section_chars` — at roughly 4 chars/token a section that fits the cap but
   overflows the window is dropped by the model instead of by us, which looks like a
@@ -135,8 +135,22 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   - `section`: numbered narrative id (`"1.2"`) OR `"*"` for whole-document. A section
     with no text of its own before its first subsection reads its subsections
     (`"7"` reads 7.1 and 7.2).
+  - `sections` (in place of `section`): the criterion reads several sections. Either a
+    list (`["4.1", "4.2"]`, equal weights) or a mapping of id to a positive relative
+    weight (`{"4.1": 2, "4.2": 1}`). `"*"` may not appear in it. Each section, or each
+    batch of consecutive sections whose text fits `max_section_chars`, is scored out
+    of the criterion's full `max`, and the criterion's score is the weighted mean,
+    rounded half up to a whole point. A missing section scores 0 and keeps its
+    weight. A `criteria_override` that sets `sections` replaces the base criterion's
+    `section`. `--dry-run` prints one row per section, tagged `[i/n]`, and the model
+    calls per model.
   - `name`, `max`, `look_for` (what reviewers reward).
-  - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`**.
+  - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`
+    or when `sections` lists more than one id**.
+  - `attachment_based` (optional, `true` or `false`): the criterion rests mostly on
+    attachments the engine does not read (biosketches, a facilities document), so its
+    score comes from what the narrative says about them. The combined report prints
+    "(attachment-based)" beside its score.
 - `keywords`: deterministic regex scan. Each entry: `pattern` (lowercased regex), `category`,
   optional `label`. Use these for exact, checkable requirements models gloss over —
   named platforms/hubs, required attachments, specific mandated phrases.
@@ -149,7 +163,7 @@ still needs a person to check the rubric against the solicitation.
 
 1. Copy the closest existing config in `configs/` as a starting point.
 2. Transcribe the RFA/NOFO scoring table into `criteria` with the exact point caps.
-3. Set each `section` id to match the draft's actual numbered headings.
+3. Set each `section` (or `sections`) id to match the draft's actual numbered headings.
 4. Add `keywords` for the small, exact requirements (the ones worth few points but easy to miss).
 5. Run `--dry-run` against the draft; confirm every criterion resolves to a found section
    with a sensible word count, and that no row is flagged `⚠ TRUNCATED`.

@@ -145,7 +145,7 @@ measured on a 318-token prompt and does not survive at real section sizes.
   on a long proposal therefore shows the models only the opening pages — `--dry-run` flags
   this as `⚠ TRUNCATED`, and `run_review.sh` refuses to submit it without `--force`.
   Prefer real sections over `"*"` whenever the document is long; `draft_config.py
-  --revise` may split a truncated `"*"` criterion into section-mapped parts.
+  --revise` maps a truncated `"*"` criterion to the sections it covers with `sections`.
 
 ## Lineage
 

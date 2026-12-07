@@ -1,3 +1,5 @@
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -879,96 +881,11 @@ class TestExcludeExample(unittest.TestCase):
 
 
 
-class TestReviseSplit(unittest.TestCase):
-    PARENT = {"name": "Merit", "section": "*", "group": "G", "max": 40,
-              "points_basis": "ours", "source": "Q", "look_for": "all"}
-
-    def part(self, name, section, mx, **kw):
-        c = {"name": name, "section": section, "group": "G", "max": mx,
-             "points_basis": "ours", "source": "Q", "look_for": "x",
-             "parent": "Merit"}
-        c.update(kw)
-        return c
-
-    def test_a_valid_split_is_allowed(self):
-        old = {"name": "C", "criteria": [self.PARENT]}
-        new = {"name": "C", "criteria": [self.part("Merit: TA1", "4.1", 25),
-                                         self.part("Merit: TA2", "4.2", 15)]}
-        self.assertEqual(dc.non_mapping_changes(old, new), [])
-
-    def test_points_must_sum_to_the_parent(self):
-        old = {"name": "C", "criteria": [self.PARENT]}
-        new = {"name": "C", "criteria": [self.part("A", "4.1", 25),
-                                         self.part("B", "4.2", 20)]}
-        self.assertTrue(any("sum to 45, not 40" in p
-                            for p in dc.non_mapping_changes(old, new)))
-
-    def test_parts_keep_source_group_and_basis_and_map_to_sections(self):
-        old = {"name": "C", "criteria": [self.PARENT]}
-        new = {"name": "C", "criteria": [
-            self.part("A", "*", 20, source="other"),
-            self.part("B", "4.2", 20, group="H", points_basis="published")]}
-        problems = " ".join(dc.non_mapping_changes(old, new))
-        for frag in ("map it to a section", "copy the parent's `source`",
-                     "keep the parent's `group`", "must be 'ours'"):
-            self.assertIn(frag, problems)
-
-    def test_published_parent_gives_split_parts(self):
-        parent = dict(self.PARENT, points_basis="published")
-        old = {"name": "C", "criteria": [parent]}
-        new = {"name": "C", "criteria": [
-            self.part("A", "4.1", 20, points_basis="split"),
-            self.part("B", "4.2", 20, points_basis="split")]}
-        self.assertEqual(dc.non_mapping_changes(old, new), [])
-
-    def test_a_mapped_criterion_may_be_split_again(self):
-        parent = dict(self.PARENT, section="3")
-        old = {"name": "C", "criteria": [parent]}
-        new = {"name": "C",
-               "heading_patterns": [{"pattern": "^TA1", "id": "4.1"}],
-               "criteria": [self.part("A", "3", 10), self.part("B", "4.1", 30)]}
-        self.assertEqual(dc.non_mapping_changes(old, new), [])
-
-    def test_section_groups_is_a_mapping_change(self):
-        old = {"name": "C", "section_groups": {"1": "G"}}
-        new = {"name": "C", "section_groups": {"1": "G", "4": "G"}}
-        self.assertEqual(dc.non_mapping_changes(old, new), [])
-
-    def test_revise_prompt_names_sections_before_splitting(self):
-        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
-        flat = " ".join(revise.split())
-        self.assertIn("**Name the sections.**", flat)
-        self.assertIn('"Sections no criterion reads"', flat)
-        self.assertLess(flat.index("Name the sections"), flat.index("Split where"))
-
-    def test_a_trace_mark_carries_to_every_part(self):
-        parent = dict(self.PARENT, trace="unverified")
-        old = {"name": "C", "criteria": [parent]}
-        new = {"name": "C", "criteria": [self.part("A", "4.1", 20),
-                                         self.part("B", "4.2", 20, trace="unverified")]}
-        problems = dc.non_mapping_changes(old, new)
-        self.assertEqual(len([p for p in problems if "trace: unverified" in p]), 1)
-
-    def test_an_unrelated_new_criterion_is_still_refused(self):
-        old = {"name": "C", "criteria": [self.PARENT]}
-        new = {"name": "C", "criteria": [self.PARENT,
-                                         dict(self.part("New", "4.1", 5), parent=None)]}
-        self.assertIn("criterion 'New' was added", dc.non_mapping_changes(old, new))
-
-    def test_revise_prompt_explains_the_split(self):
-        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
-        flat = " ".join(revise.split())
-        self.assertIn("may replace it with two or more parts", flat)
-        self.assertIn("must sum to the parent's `max`", flat)
-
-
-
 class TestTemplateAndPatternRules(unittest.TestCase):
-    def test_prompts_use_the_template_and_tolerant_patterns(self):
+    def test_prompts_use_the_template(self):
         draft, revise, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
         self.assertIn("proposal template", " ".join(draft.split()))
         self.assertIn("proposal template", " ".join(extend.split()))
-        self.assertIn("'^[#*\\s]*TA1\\.\\s'", revise)
 
 
 
@@ -1040,68 +957,6 @@ class TestTocLinksAreNotHeadings(unittest.TestCase):
         secs = parse_sections(doc, [{"pattern": r"^[#*\s\[]*4\.\s*Technical Plan", "id": "4"}])
         self.assertEqual(secs["4"]["body"], "Plan text.")
 
-
-
-class TestBaseSplit(unittest.TestCase):
-    """--revise may replace a base criterion with parts in the extending config."""
-    MERIT = "Criterion 1: Overall Scientific and Technical Merit"
-    GROUP = MERIT
-
-    def setUp(self):
-        import config_loader
-        base = config_loader.load_raw(config_loader.CONFIGS_DIR / "agencies/arpa-h.yaml")
-        self.src = next(c for c in base["criteria"] if c["id"] == "arpah.merit")["source"]
-        self.old = {"extends": "agencies/arpa-h.yaml", "name": "P"}
-
-    def part(self, name, section, mx, **kw):
-        c = {"name": name, "section": section, "group": self.GROUP, "max": mx,
-             "points_basis": "ours", "source": self.src, "look_for": "x",
-             "parent": self.MERIT}
-        c.update(kw)
-        return c
-
-    def new(self, *parts, drop=True):
-        n = dict(self.old, criteria=list(parts))
-        if drop:
-            n["criteria_drop"] = [{"id": "arpah.merit",
-                                   "drop_reason": "split into section-mapped parts"}]
-        return n
-
-    def test_a_valid_base_split_is_allowed(self):
-        new = self.new(self.part("Merit: TA1", "4.1", 30), self.part("Merit: risk", "5", 20))
-        self.assertEqual(dc.non_mapping_changes(self.old, new), [])
-
-    def test_parts_must_sum_to_the_base_points(self):
-        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 10))
-        self.assertTrue(any("sum to 40, not 50" in p
-                            for p in dc.non_mapping_changes(self.old, new)))
-
-    def test_parts_keep_the_base_quote(self):
-        new = self.new(self.part("A", "4.1", 30, source="another quote"),
-                       self.part("B", "5", 20))
-        self.assertTrue(any("copy the parent's `source`" in p
-                            for p in dc.non_mapping_changes(self.old, new)))
-
-    def test_parts_without_the_drop_are_refused(self):
-        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 20), drop=False)
-        problems = dc.non_mapping_changes(self.old, new)
-        self.assertIn("criterion 'A' was added", problems)
-
-    def test_a_drop_without_parts_is_refused(self):
-        new = self.new()
-        self.assertTrue(any("drop a base criterion only to split it" in p
-                            for p in dc.non_mapping_changes(self.old, new)))
-
-    def test_the_split_config_merges_to_the_same_total(self):
-        import config_loader
-        new = self.new(self.part("A", "4.1", 30), self.part("B", "5", 20))
-        merged = config_loader.resolve_extends(new)
-        self.assertEqual(sum(c["max"] for c in merged["criteria"]), 100)
-        self.assertNotIn(self.MERIT, [c["name"] for c in merged["criteria"]])
-
-    def test_revise_prompt_explains_base_splits(self):
-        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
-        self.assertIn("split into section-mapped parts", " ".join(revise.split()))
 
 
 class TestArpaHBase(unittest.TestCase):
@@ -1284,6 +1139,155 @@ class TestSectionHeadings(unittest.TestCase):
     def test_apply_leaves_other_configs_alone(self):
         cfg_text = "name: P   # note\nheading_patterns:\n  - {pattern: '^A', id: '1'}\n"
         self.assertEqual(dc.apply_section_headings(cfg_text, "A\n"), cfg_text)
+
+
+class TestMapWithSections(unittest.TestCase):
+    """--revise maps a criterion with `sections`; the split into parts is gone."""
+    PARENT = {"name": "Merit", "section": "*", "group": "G", "max": 40,
+              "points_basis": "ours", "source": "Q", "look_for": "all"}
+
+    def part(self, name, section, mx):
+        return {"name": name, "section": section, "group": "G", "max": mx,
+                "points_basis": "ours", "source": "Q", "look_for": "x",
+                "parent": "Merit"}
+
+    def test_split_parts_refused_now(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        new = {"name": "C", "criteria": [self.part("Merit: TA1", "4.1", 25),
+                                         self.part("Merit: TA2", "4.2", 15)]}
+        problems = dc.non_mapping_changes(old, new)
+        self.assertIn("criterion 'Merit' was removed", problems)
+        self.assertIn("criterion 'Merit: TA1' was added", problems)
+        self.assertIn("criterion 'Merit: TA2' was added", problems)
+
+    def test_a_new_drop_is_a_change(self):
+        old = {"extends": "agencies/arpa-h.yaml", "name": "P"}
+        new = dict(old, criteria_drop=[{"id": "arpah.merit", "drop_reason": "x"}])
+        self.assertEqual(dc.non_mapping_changes(old, new), ["`criteria_drop` was added"])
+
+    def test_sections_change_allowed(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        mapped = {k: v for k, v in self.PARENT.items() if k != "section"}
+        mapped["sections"] = ["1", "2"]
+        self.assertEqual(dc.non_mapping_changes(old, {"name": "C", "criteria": [mapped]}),
+                         [])
+        old = {"extends": "agencies/nsf.yaml", "name": "P"}
+        new = dict(old, criteria_override={"b.x": {"sections": ["1", "2"]}})
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_section_groups_is_a_mapping_change(self):
+        old = {"name": "C", "section_groups": {"1": "G"}}
+        new = {"name": "C", "section_groups": {"1": "G", "4": "G"}}
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_bad_rows(self):
+        report = (
+            "Config: P\n"
+            " section  found   words    chars  criterion\n"
+            "       1    yes     120      700  Aims (/10)\n"
+            "       9     NO       0        0  Overall plan (/20)\n"
+            "     4.1    yes    5000    30000  Merit (/40) [1/2]  ⚠ TRUNCATED\n"
+            "     4.2    yes     300     1800  Merit (/40) [2/2]\n"
+            "\nModel calls per model: 4\n"
+            "  Merit: 2 sections in 2 calls\n")
+        self.assertEqual(dc.bad_rows(report),
+                         ["Overall plan: section 9 NO", "Merit: section 4.1 TRUNCATED"])
+        self.assertEqual(dc.bad_rows("Model calls per model: 1\n"), [])
+
+    def test_revise_prompt_is_short(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(revise.split())
+        self.assertIn("section_headings", flat)
+        self.assertIn("sections:", flat)
+        self.assertIn('id: "4.10"', flat)
+        for gone in ("parent:", "split into section-mapped parts",
+                     "must sum to the parent", "max_section_chars / 4"):
+            self.assertNotIn(gone, flat)
+        text = " ".join(dc.revise_user_prompt(revise, "DRY", "name: x", [], "S").split())
+        self.assertNotIn("replaced by parts", text)
+        self.assertIn("`sections`", text)
+        self.assertIn("`section_headings`", text)
+
+    def test_unquoted_id_is_a_problem(self):
+        text = "# 1 Aims\n**TA3. Interop**\nbody\n"
+        cfg = {"section_headings": [{"line": "**TA3. Interop**", "id": 4.1}]}
+        problems = dc.section_heading_problems(cfg, text)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("quote", problems[0])
+        self.assertIn("4.1", problems[0])
+
+
+REVISE_OLD = """\
+name: "P"
+models: ["uva:Kimi K2.5", "uva:Kimi K2.5"]
+section_totals:
+  "Approach": 30
+criteria:
+  - section: "1"
+    name: "Aims"
+    max: 10
+    look_for: "Clear aims."
+    group: "Approach"
+  - section: "*"
+    name: "Overall"
+    max: 20
+    look_for: "Coherent plan."
+    group: "Approach"
+"""
+REVISE_DRAFT = "# 1 Aims\nWe aim high.\n# 2 Plan\nWe plan well.\n"
+
+
+class TestReviseRetry(unittest.TestCase):
+    """After the reply is built, a dry run with bad rows earns one more call."""
+
+    def reply(self, overall):
+        return ("```yaml\n" + REVISE_OLD.replace('section: "*"', overall) + "```\nnotes")
+
+    def run_revise(self, replies):
+        prompts = []
+        chat = scripted(replies, prompts)
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path, draft = Path(d) / "p.yaml", Path(d) / "draft.md"
+            cfg_path.write_text(REVISE_OLD)
+            draft.write_text(REVISE_DRAFT)
+            argv = ["draft_config.py", "--revise", str(cfg_path), "--proposal", str(draft)]
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(dc.providers, "make_chat_fn", return_value=chat), \
+                    mock.patch.object(dc.providers, "load_dotenv"), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                dc.main()
+            return prompts, yaml.safe_load(cfg_path.read_text()), out.getvalue()
+
+    def test_revise_retries_once_on_bad_rows(self):
+        prompts, written, _ = self.run_revise([
+            self.reply('section: "9"'), self.reply('sections: ["1", "2"]'),
+            self.reply('section: "8"')])
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("The previous reply left these rows unresolved:", prompts[1])
+        self.assertIn("Overall: section 9 NO", prompts[1])
+        self.assertNotIn("unresolved", prompts[0])
+        self.assertEqual(written["criteria"][1]["sections"], ["1", "2"])
+
+    def test_no_retry_when_rows_are_clean(self):
+        prompts, written, _ = self.run_revise([self.reply('section: "2"'),
+                                               self.reply('section: "9"')])
+        self.assertEqual(len(prompts), 1)
+        self.assertEqual(written["criteria"][1]["section"], "2")
+
+    def test_keeps_the_better_reply_and_never_asks_a_third_time(self):
+        prompts, written, _ = self.run_revise([
+            self.reply('section: "9"'), self.reply('sections: ["8", "7"]'),
+            self.reply('section: "2"')])
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(written["criteria"][1]["section"], "9")
+
+    def test_a_tie_keeps_the_second_reply(self):
+        prompts, written, _ = self.run_revise([
+            self.reply('section: "9"'), self.reply('section: "8"'),
+            self.reply('section: "2"')])
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(written["criteria"][1]["section"], "8")
 
 
 if __name__ == "__main__":

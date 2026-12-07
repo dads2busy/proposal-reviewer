@@ -153,59 +153,38 @@ Here is the `--dry-run` output for the config you wrote. A criterion with `found
 did not match any section; a criterion with very few words probably matched the wrong
 one; `⚠ TRUNCATED` means the section is longer than `max_section_chars`. "Parsed
 numbered sections" lists the section IDs the parser found in the draft. Fix the config
-so every criterion maps to a section that exists. Return the complete corrected config
+so every criterion maps to sections that exist. Return the complete corrected config
 in a single ```yaml code block, then explain each change.
 
-If the config has an `extends:` line, edit only that file, and change the mapping
-only: `heading_patterns`, `heading_patterns_replace`, `stop_marker`, and
-`criteria_override` entries that hold only `section` and `group`. A merged copy is
-attached for reference. Do not edit the base, and do not change any other field of an
-override or a criterion; a reply that does will be sent back. Keep every
-`trace: unverified` line and the `unverified_drops` list as they are.
+Change the mapping only. Keep every criterion, point value and `look_for` as it is.
+If the config has an `extends:` line, edit only that file; a merged copy is attached
+for reference. Keep every `trace: unverified` line and the `unverified_drops` list as
+they are. A reply that changes anything else will be sent back.
 
-Work in this order:
+1. **Name the sections.** If a criterion needs a part of the draft that has no
+   numbered heading, such as one subheading per technical area, list it in
+   `section_headings`, as `- {line: <the heading line>, id: "4.1"}`. Copy each
+   line unchanged from the attached list of heading lines; the patterns are
+   written from it. Quote every id (`id: "4.10"`): unquoted, 4.10 reads as the
+   number 4.1.
+2. **Map each criterion.** Give each criterion the sections it reads, with
+   `section: "2"` for one or `sections: ["4.1", "4.2"]` for several. A criterion
+   with several sections needs a `group`. For a criterion of the base, set this
+   in `criteria_override`, as `<its id>: {sections: ["4.1", "4.2"]}`. Use
+   "Sections no criterion reads" in the dry run to cover the proposal, and leave
+   out references and front matter.
 
-1. **Name the sections.** The heading lines of the draft are attached. If a numbered
-   section holds unnumbered subheadings that a criterion would score separately
-   (for example one subheading per technical area), write `heading_patterns` that
-   give each its own id, such as `4.1`, `4.2`. Make each pattern match only its
-   heading line, and let it accept whatever markup comes before the label: a
-   heading may be a `##` line, a bold line or plain text, so write
-   `'^[#*\s]*TA1\.\s'`, not `'^## TA1\.'`. The lines attached are as the draft
-   has them; a heading shown in bold may have no `#` at all. Do not end a pattern
-   with `$` unless the heading line ends at the label: Word headings often carry
-   markup (`]{.underline}`, `**`) or a page note after it.
-2. **Split where a criterion spans several sections.** A criterion with
-   `section: "*"`, or one whose section holds several of the sections named in step
-   1, is scored on more text than it should be, or on the opening pages only. In a
-   config's own `criteria` list, you may replace it with two or more parts, one for
-   each section that covers a part of it. A base criterion (from the merged config)
-   may be split the same way: add `{id: <its id>, drop_reason: "split into
-   section-mapped parts"}` to `criteria_drop`, and put the parts in this file's
-   `criteria`, with the merged config's `name`, `source`, `group` and
-   `points_basis` for that criterion as the parent's. Each part gets its
-   own `name`, a `section` that exists in the draft, a `look_for` for what reviewers
-   seek in that section, and `parent:` set to the name of the criterion it
-   replaces. Copy the parent's `source` and `group` unchanged. Set `points_basis` to
-   `split` if the parent's was `published` or `split`, and otherwise keep the
-   parent's. The parts' `max` values must sum to the parent's `max`; divide them by
-   how much of the criterion each section carries.
-3. **Cover the proposal.** "Sections no criterion reads" in the dry run lists
-   sections that no criterion scores. Give a part to each that holds material a
-   criterion asks about; leave out references and administrative sections.
-4. **Fit the largest section.** If a section is still `⚠ TRUNCATED`, raise
-   `max_section_chars` above its length and `num_ctx` with it: at least
-   `max_section_chars / 4 + 2500`.
-
-List each change in your explanation, part by part.
+List each change in your explanation.
 
 [paste dry-run output here]
 
 ---
 
 If "Parsed numbered sections" comes back nearly empty, the draft's headings are not
-numbered and the fix is `heading_patterns`. That needs the draft's actual heading
-text. In a commercial chat, share the heading lines only if they repeat the
+numbered and the fix is to name them. `draft_config.py --revise` turns the
+`section_headings` the model picks into `heading_patterns`. The review engine reads
+only `heading_patterns`, so in a chat window ask for those instead. Either way the
+model needs the draft's actual heading text. In a commercial chat, share the heading lines only if they repeat the
 solicitation's outline; otherwise write the patterns yourself or move to UVA's
 service.
 

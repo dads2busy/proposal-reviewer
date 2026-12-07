@@ -314,109 +314,15 @@ def _by_name(criteria):
             for i, c in enumerate(criteria or []) if isinstance(c, dict)}
 
 
-def _split_basis(parent_basis):
-    """The `points_basis` the parts of a split criterion carry: `split` when the
-    sponsor published the parent's points, otherwise the parent's own basis."""
-    return "split" if parent_basis in ("published", "split") else parent_basis
-
-
-def _split_parts(o, n):
-    """Criteria of `o` that `n` replaces with section-mapped parts: a whole-document
-    criterion, or one whose section turns out to hold several sections once
-    `heading_patterns` name them.
-
-    Returns (handled_removed, handled_added, problems). A part names the criterion
-    it replaces in `parent`, maps to a real section, and keeps the parent's
-    `source`, `group` and trace mark; the parts' points sum to the parent's. The
-    quote is the parent's, already traced, so the split needs no new trace check;
-    whether each part covers the right sub-element is for a person to read."""
-    removed = [name for name in o if name not in n]
-    added = [name for name in n if name not in o]
-    done_r, done_a, problems = set(), set(), []
-    for r in removed:
-        parent = o[r]
-        parts = [a for a in added if str(n[a].get("parent")) == r]
-        if not parts:
-            continue
-        where = f"split of {r!r}"
-        if len(parts) < 2:
-            problems.append(f"{where}: give at least two parts, or keep the criterion")
-        basis = _split_basis(parent.get("points_basis"))
-        try:
-            total = sum(n[a]["max"] for a in parts)
-        except (KeyError, TypeError):
-            total = None
-        if total != parent.get("max"):
-            problems.append(f"{where}: the parts' points sum to {total}, "
-                            f"not {parent.get('max')}")
-        for a in parts:
-            c = n[a]
-            if str(c.get("section", "*")) == "*":
-                problems.append(f"part {a!r}: map it to a section, not `\"*\"`")
-            if parent.get("source") and c.get("source") != parent["source"]:
-                problems.append(f"part {a!r}: copy the parent's `source` unchanged")
-            if c.get("group") != parent.get("group"):
-                problems.append(f"part {a!r}: keep the parent's `group`")
-            if c.get("points_basis") != basis:
-                problems.append(f"part {a!r}: `points_basis` must be {basis!r}")
-            if not c.get("look_for"):
-                problems.append(f"part {a!r}: needs a `look_for`")
-            problems += _trace_mark_removed(f"part {a!r}", parent, c)
-        done_r.add(r)
-        done_a.update(parts)
-    return done_r, done_a, problems
-
-
-def _drop_ids(cfg):
-    return [str(d.get("id")) if isinstance(d, dict) else str(d)
-            for d in cfg.get("criteria_drop") or []]
-
-
-def _base_splits(old, new):
-    """Base criteria that `new` drops and replaces with parts of its own.
-
-    Returns (split_ids, handled_added_names, problems). A new `criteria_drop`
-    entry counts as a split only when the config's own criteria hold parts whose
-    `parent` is the base criterion's name; the parts are checked against the
-    criterion as merged (base plus any override), as _split_parts checks a split
-    of the config's own criterion. Any other new drop is a change."""
-    added = [i for i in _drop_ids(new) if i not in _drop_ids(old)]
-    if not added or not old.get("extends"):
-        return set(), set(), []
-    try:
-        merged = config_loader.resolve_extends(old)
-    except config_loader.ConfigError:
-        return set(), set(), []
-    by_id = {str(c.get("id")): c for c in merged.get("criteria") or []
-             if isinstance(c, dict) and c.get("id")}
-    own = _by_name(new.get("criteria"))
-    ids, names, problems = set(), set(), []
-    for i in added:
-        parent = by_id.get(i)
-        if not parent:
-            continue
-        pname = str(parent.get("name") or i)
-        if not any(str(c.get("parent")) == pname for c in own.values()):
-            continue
-        _, done_a, probs = _split_parts({pname: parent}, own)
-        ids.add(i)
-        names |= done_a
-        problems += probs
-    return ids, names, problems
-
-
 def non_mapping_changes(old, new):
     """Problems for every difference between two config dicts (the file as read,
     before any merge) outside the section mapping.
 
-    Allowed: MAPPING_KEYS at the top level, `section` and `group` on any criterion
-    or override, new `criteria_override` entries that hold only those, and a
-    whole-document criterion replaced by section-mapped parts (see _split_parts). Adding
-    trace marks or entries in `unverified_drops` and `unverified_context` is ignored;
-    removing them is a change."""
+    Allowed: MAPPING_KEYS at the top level, `section`, `sections` and `group` on
+    any criterion or override, and new `criteria_override` entries that hold only
+    those. Adding trace marks or entries in `unverified_drops` and
+    `unverified_context` is ignored; removing them is a change."""
     out = []
-    base_ids, base_parts, base_problems = _base_splits(old, new)
-    out += base_problems
     for key in ("unverified_drops", "unverified_context"):
         lost = [d for d in old.get(key) or [] if d not in (new.get(key) or [])]
         if lost:
@@ -427,36 +333,16 @@ def non_mapping_changes(old, new):
             continue
         if k == "criteria":
             o, n = _by_name(old.get(k)), _by_name(new.get(k))
-            split_r, split_a, split_problems = _split_parts(o, n)
-            out += split_problems
             for name in o:
-                if name in split_r:
-                    continue
                 if name not in n:
                     out.append(f"criterion {name!r} was removed")
                 else:
                     out += _fields_changed(f"criterion {name!r}", o[name], n[name],
                                            trace_check.MAPPING_KEYS)
-            out += [f"criterion {name!r} was added" for name in n
-                    if name not in o and name not in split_a
-                    and name not in base_parts]
-        elif k == "criteria_drop":
-            o_ids, n_ids = _drop_ids(old), _drop_ids(new)
-            out += [f"base criterion {i!r} is no longer dropped" for i in o_ids
-                    if i not in n_ids]
-            out += [f"`criteria_drop` added {i!r}; drop a base criterion only to "
-                    "split it into parts that name it as `parent`"
-                    for i in n_ids if i not in o_ids and i not in base_ids]
-            o_by = {str(d.get("id")): d for d in old.get(k) or [] if isinstance(d, dict)}
-            for d in new.get(k) or []:
-                if isinstance(d, dict) and str(d.get("id")) in o_by \
-                        and d != o_by[str(d.get("id"))]:
-                    out.append(f"`criteria_drop` entry {d.get('id')!r} changed")
+            out += [f"criterion {name!r} was added" for name in n if name not in o]
         elif k == "criteria_override":
             o, n = old.get(k) or {}, new.get(k) or {}
             for oid in list(o) + [i for i in n if i not in o]:
-                if str(oid) in base_ids and oid not in n:
-                    continue  # its criterion was split; the parts carry the override
                 a, b = o.get(oid) or {}, n.get(oid) or {}
                 out += _fields_changed(f"criteria_override {oid}", a, b,
                                        trace_check.MAPPING_KEYS)
@@ -479,17 +365,15 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
                  "file:\n\n```yaml\n" + merged_text.strip() + "\n```")
     if headings:
         text += ("\n\nThese are the heading-like lines in the draft, in order, for "
-                 "writing `heading_patterns` if the mapping needs them:\n\n"
+                 "naming sections in `section_headings` if the mapping needs them:\n\n"
                  + "\n".join(headings))
-    text += ("\n\nChange only what the mapping needs: `section`, `group`, "
-             "`heading_patterns`, `heading_patterns_replace`, `stop_marker`, "
-             "`max_section_chars`, `num_ctx` and `section_groups`, a "
-             "`criteria_drop` entry for a base criterion you split, plus "
-             "`criteria_override` entries "
-             "that hold only `section` and `group`. Keep every criterion, point "
-             "value and look_for as it is, with one exception: a criterion may be "
-             "replaced by parts, as the instructions above describe. Keep every "
-             "`trace: unverified` line and the `unverified_drops` list as they are.")
+    text += ("\n\nChange only what the mapping needs: `section`, `sections`, "
+             "`group`, `section_headings`, `heading_patterns`, "
+             "`heading_patterns_replace`, `stop_marker` and `section_groups`, plus "
+             "`criteria_override` entries that hold only `section`, `sections` and "
+             "`group`. Keep every criterion, point value and look_for as it is. "
+             "Keep every `trace: unverified` line and the `unverified_drops` list "
+             "as they are.")
     return text + "\n\n" + attach("writing-configs.md", schema_text)
 
 
@@ -580,6 +464,9 @@ def section_heading_problems(cfg, text):
                 and isinstance(e["line"], str)):
             problems.append(f"section_headings entry {n}: give both `line` and `id`, "
                             "as {line: <a line from the attached heading list>, id: \"4.1\"}")
+        elif not isinstance(e["id"], str):
+            problems.append(f"section_headings entry {n}: id {e['id']!r} must be quoted, "
+                            f"as id: \"{e['id']}\"; unquoted, 4.10 reads as the number 4.1")
         elif build_heading_pattern(e["line"], text) is None:
             problems.append(f"section_headings entry for id {str(e['id'])!r}: no pattern "
                             "finds that line first; pick a line from the attached "
@@ -935,7 +822,8 @@ def fit_cap(text, proposal):
     None) when every mapped section fits.
 
     Whole-document criteria are left out: they are truncated by design on a long
-    draft, and the cure is to split them, not to send the whole proposal."""
+    draft, and the cure is to map them with `sections`, not to send the whole
+    proposal."""
     try:
         cfg = merged_from_text(text)
     except (yaml.YAMLError, config_loader.ConfigError):
@@ -1077,6 +965,27 @@ def run_dry_run(cfg, proposal):
     with contextlib.redirect_stdout(buf):
         dry_run(cfg, sections, full_text, keyword_text=whole_text)
     return buf.getvalue(), full_text
+
+
+_DRY_ROW = re.compile(r"^\s*(\S+)\s+(yes|NO)\s+\d+\s+\d+\s+(.*?) \(/[^)]*\)"
+                      r"(?: \[\d+/\d+\])?(\s+⚠ TRUNCATED)?\s*$")
+
+
+def bad_rows(report):
+    """Each dry-run table row with `NO` in the found column or a trailing
+    `⚠ TRUNCATED`, as "{criterion}: section {id} NO|TRUNCATED". Both names come
+    from the config, never from the draft."""
+    out = []
+    for line in report.splitlines():
+        m = _DRY_ROW.match(line)
+        if not m:
+            continue
+        sid, found, name, trunc = m.groups()
+        if found == "NO":
+            out.append(f"{name}: section {sid} NO")
+        elif trunc:
+            out.append(f"{name}: section {sid} TRUNCATED")
+    return out
 
 
 def local_num_ctx(prompt):
@@ -1271,11 +1180,30 @@ def main():
 
     print(f"{what} with {args.model}. This usually takes a few minutes ...",
           file=sys.stderr)
+    def ask(user_prompt):
+        return ask_for_config(
+            chat_fn, bare, user_prompt,
+            num_ctx=local_num_ctx(user_prompt) if local else None,
+            solicitation_text=solicitation_text, validate=revise_check, base=base)
+
+    def build(text, warnings):
+        """The reply as written: section headings turned into patterns (on a
+        revise) and the cap fitted to the largest mapped section."""
+        if revising:
+            try:
+                reply_child = yaml.safe_load(text)
+            except yaml.YAMLError:
+                reply_child = None
+            text = apply_section_headings(
+                text, draft_for_reply(reply_child, whole_text, cfg.get("stop_marker")))
+        if proposal:
+            text, cap_note = fit_cap(text, proposal)
+            if cap_note:
+                warnings = warnings + [cap_note]
+        return text, warnings
+
     try:
-        text, notes, warnings, trace = ask_for_config(
-            chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None,
-            solicitation_text=solicitation_text, validate=revise_check,
-            base=base)
+        text, notes, warnings, trace = ask(prompt)
     except ProviderError as e:
         sys.exit(str(e))
     except DraftError as e:
@@ -1284,18 +1212,35 @@ def main():
             raw.write_text(e.args[1])
             sys.exit(f"{e.args[0]}\nThe last reply is in {raw}.")
         sys.exit(str(e))
+    text, warnings = build(text, warnings)
 
     if revising:
-        try:
-            reply_child = yaml.safe_load(text)
-        except yaml.YAMLError:
-            reply_child = None
-        text = apply_section_headings(
-            text, draft_for_reply(reply_child, whole_text, cfg.get("stop_marker")))
-    if proposal:
-        text, cap_note = fit_cap(text, proposal)
-        if cap_note:
-            warnings = warnings + [cap_note]
+        # One more call when the revised mapping still leaves rows unresolved;
+        # the reply with fewer bad rows is kept, the second on a tie.
+        rows = bad_rows(run_dry_run(merged_from_text(text), proposal)[0])
+        if rows:
+            print(f"  The revised config leaves {len(rows)} row(s) unresolved; "
+                  "asking once more:", file=sys.stderr)
+            for r in rows:
+                print(f"    {r}", file=sys.stderr)
+            try:
+                again = ask(prompt + "\n\nThe previous reply left these rows "
+                            "unresolved:\n" + "\n".join(rows))
+            except (ProviderError, DraftError) as e:
+                print(f"  The second reply is unusable ({e.args[0] if e.args else e}); "
+                      "keeping the first.", file=sys.stderr)
+                again = None
+            if again:
+                t2, n2, w2, tr2 = again
+                t2, w2 = build(t2, w2)
+                rows2 = bad_rows(run_dry_run(merged_from_text(t2), proposal)[0])
+                if len(rows2) <= len(rows):
+                    text, notes, warnings, trace = t2, n2, w2, tr2
+                    print(f"  Keeping the second reply ({len(rows2)} row(s) "
+                          "unresolved).", file=sys.stderr)
+                else:
+                    print(f"  Keeping the first reply; the second left "
+                          f"{len(rows2)} row(s) unresolved.", file=sys.stderr)
     if revising:
         backup = out.with_name(out.name + ".bak")
         shutil.copyfile(out, backup)

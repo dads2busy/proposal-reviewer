@@ -209,16 +209,18 @@ Ollama model instead.
    which dry-runs the config, sends the result and the draft's headings to the
    model, writes the corrected config (keeping the old one as `.yaml.bak`) and
    dry-runs it again. Repeat until the mapping is clean, or edit the YAML by hand.
-   The model may first name unnumbered subheadings with `heading_patterns`, then
-   split a criterion that spans several sections (or the whole document) into
-   parts, one per section, whose points sum to the original's. The dry run lists
-   "Sections no criterion reads", which the model uses to cover the whole proposal.
-   A base criterion can be split too: the config drops it with
-   `drop_reason: "split into section-mapped parts"` and lists the parts. This is
-   how an ARPA-H config maps the base's three whole-proposal criteria to the
-   program's outline. The script checks the points and that each part keeps the
-   original quote; read the split to check that each part covers the right part
-   of the criterion.
+   The model names any unnumbered subheading a criterion needs by copying its
+   line into `section_headings`, and the script writes a `heading_patterns` entry
+   for it. The model then gives each criterion the sections it reads, with
+   `section` for one or `sections` for several (for a base criterion, through
+   `criteria_override`). A criterion with several sections is scored on each, and
+   its score is the weighted mean, out of its own `max`. The dry
+   run lists "Sections no criterion reads", which the model uses to cover the
+   proposal. The script raises `max_section_chars` and `num_ctx` to fit the
+   largest mapped section. If the revised config still has a row with `NO` or
+   `⚠ TRUNCATED`, the script asks the model once more, naming those rows, and
+   keeps the reply with fewer of them. Read the new mapping to check that each
+   criterion reads the parts of the proposal it should.
 4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
    files (`.gitignore` excludes those).
@@ -567,9 +569,10 @@ See `configs/cdc-ip-26-0102.yaml` (section-targeted scoring) and
 full list of config keys, and a step-by-step for authoring a new config, is in
 `.claude/rules/writing-configs.md`.
 
-Each criterion targets a numbered narrative section (e.g. `section: "1.2"`) or the
-whole document (`section: "*"`). If the draft's headings are not numbered, map them
-to IDs with `heading_patterns` rather than falling back to `"*"`:
+Each criterion targets a numbered narrative section (e.g. `section: "1.2"`), several
+sections (`sections: ["4.1", "4.2"]`, scored on each and averaged), or the whole
+document (`section: "*"`). If the draft's headings are not numbered, map them to IDs
+with `heading_patterns` rather than falling back to `"*"`:
 
     heading_patterns:
       - {pattern: '^TA1\.\s[A-Z][a-z]', id: "4.1"}
