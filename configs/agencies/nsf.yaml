@@ -13,8 +13,9 @@
 #   of Policy Changes to PAPPG 24-1, Supplement 2" (effective 2026-01-22). They amend
 #   other PAPPG chapters (public access, dissemination, the Data Management and
 #   Sharing Plan); neither changes the criteria or the Project Description headings
-#   used here. NSF deferred a PAPPG 26-1, so 24-1 as supplemented is the version in
-#   effect as of this date. Recheck when NSF issues a replacement.
+#   used here. nsf.gov/policies/pappg says a Guidance on Financial Assistance (GFA)
+#   will replace PAPPG 24-1 in early 2027, so 24-1 as supplemented is the version in
+#   effect as of this date. Recheck this base when the GFA is issued.
 # - Program solicitations read for the detection patterns and the criteria wording:
 #   NSF 25-545 (NSF STEM K-12) and NSF 25-515 (Security, Privacy, and Trust in
 #   Cyberspace), both at nsf.gov/funding/opportunities.
@@ -28,10 +29,13 @@
 # then creativity (10), then qualifications (8) and resources (7). Read subtotals as
 # relative emphasis, not as a predicted panel score.
 #
+# SECTION IDS are namespaced ("nsf.bi", "nsf.prior") so they cannot collide with the
+# numbered headings of a proposal; parse_sections keeps the first match of each id.
+#
 # SECTION MAPPING. The Project Description is free-form, so the Intellectual Merit
 # criteria read the whole document (`section: "*"`). The one required heading is
 # "Broader Impacts" on its own line (PAPPG II.D.2.d), which gives the Broader Impacts
-# criteria a section of their own ("2"). Results from Prior NSF Support (id "3")
+# criteria a section of their own ("nsf.bi"). Results from Prior NSF Support (id "nsf.prior")
 # is mapped so that it ends that section instead of being absorbed into it.
 # Caution: PAPPG requires the prior-support results to carry their own "Intellectual
 # Merit" and "Broader Impacts" subheadings. If the proposal puts that section before
@@ -85,8 +89,8 @@ rfa_context: >
   documents that are not shown.
 
 heading_patterns:
-  - {pattern: '^[#*\s]*Broader Impacts[*\s]*$', id: "2"}
-  - {pattern: '^[#*\s]*Results from Prior NSF Support[*\s]*$', id: "3"}
+  - {pattern: '^[#*\s]*Broader Impacts[*\s]*$', id: "nsf.bi"}
+  - {pattern: '^[#*\s]*Results from Prior NSF Support[*\s]*$', id: "nsf.prior"}
 
 section_groups: {}
 
@@ -158,7 +162,7 @@ criteria:
 
   # ── Broader Impacts (the required "Broader Impacts" section of the Project Description) ──
   - id: nsf.bi-benefit-society
-    section: "2"
+    section: "nsf.bi"
     group: "Broader Impacts"
     name: "Broader Impacts: potential to benefit society"
     max: 15
@@ -170,7 +174,7 @@ criteria:
       labeled "Broader Impacts" must be present as a heading on its own line.
 
   - id: nsf.bi-creative
-    section: "2"
+    section: "nsf.bi"
     group: "Broader Impacts"
     name: "Broader Impacts: creative, original, or transformative activities"
     max: 10
@@ -181,7 +185,7 @@ criteria:
       creative, original, or potentially transformative concepts.
 
   - id: nsf.bi-plan
-    section: "2"
+    section: "nsf.bi"
     group: "Broader Impacts"
     name: "Broader Impacts: plan and mechanism to assess success"
     max: 10
@@ -193,7 +197,7 @@ criteria:
       mechanism to assess success.
 
   - id: nsf.bi-qualifications
-    section: "2"
+    section: "nsf.bi"
     group: "Broader Impacts"
     name: "Broader Impacts: qualifications to carry out the activities"
     max: 8
@@ -204,7 +208,7 @@ criteria:
       proposed broader impacts activities, including any partners named.
 
   - id: nsf.bi-resources
-    section: "2"
+    section: "nsf.bi"
     group: "Broader Impacts"
     name: "Broader Impacts: adequate resources"
     max: 7

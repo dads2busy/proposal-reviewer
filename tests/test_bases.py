@@ -145,11 +145,29 @@ class TestNsf(unittest.TestCase):
     def test_nsf_broader_impacts_heading_pattern(self):
         import re
         cfg = load_base("nsf")
-        pat = next(h["pattern"] for h in cfg["heading_patterns"] if h["id"] == "2")
+        pat = next(h["pattern"] for h in cfg["heading_patterns"] if h["id"] == "nsf.bi")
         self.assertTrue(re.search(pat, "## Broader Impacts"))
         self.assertTrue(re.search(pat, "**Broader Impacts**"))
         self.assertFalse(re.search(pat, "Broader Impacts. We will train"))
         self.assertFalse(re.search(pat, "The Broader Impacts of this work"))
+
+    def test_nsf_bi_section_resolves_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["nsf"]["path"], "name": "x"})
+        md = ("# 1 Introduction\nIntro text.\n\n# 2 Approach\nApproach text.\n\n"
+              "## Broader Impacts\nWe will train teachers.\n\n"
+              "## Results from Prior NSF Support\nPrior award text.\n\n"
+              "# References Cited\nRef.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        bi = [c for c in cfg["criteria"] if c["id"].startswith("nsf.bi-")]
+        self.assertEqual(len(bi), 5)
+        for c in bi:
+            body, title = pr.get_body(sections, md, c["section"])
+            self.assertIn("train teachers", body)
+            self.assertNotIn("Approach text", body)
+            self.assertNotIn("Prior award text", body)
+        self.assertIn("Approach text", sections["2"]["body"])
+        self.assertIn("Prior award text", sections["nsf.prior"]["body"])
 
 
 if __name__ == "__main__":
