@@ -143,6 +143,15 @@ SPONSORS = [
      "confirm": r"(?s)(?=.*Grant (?:Application|Proposal) Guidelines)"
                 r"(?=.*Proposal Narrative)",
      "label": "Alfred P. Sloan Foundation"},
+    {"base": "agencies/rwjf.yaml",
+     # The foundation's name or "RWJF" proposes it (its call pages use the acronym).
+     # Confirm needs the foundation named again, the "Call for Proposals" title and
+     # the "Eligibility & Selection Criteria" section its calls carry, so a federal
+     # solicitation that cites an RWJF call is not claimed.
+     "propose": r"Robert Wood Johnson Foundation|\bRWJF\b",
+     "confirm": r"(?s)(?=.*(?:Robert Wood Johnson Foundation|\bRWJF\b))"
+                r"(?=.*Call for Proposals)(?=.*Eligibility (?:&|and) Selection Criteria)",
+     "label": "Robert Wood Johnson Foundation"},
 ]
 PROPOSE_CHARS = 20000
 

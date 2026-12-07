@@ -26,6 +26,8 @@ SIMONS_CONFIRM = "Simons Foundation\nRequest for Applications\nSimons Award Mana
 SLOAN_CONFIRM = ("Alfred P. Sloan Foundation Grant Application Guidelines for "
                  "Research Projects\nProposal Narrative")
 
+RWJF_CONFIRM = "Call for Proposals\nRWJF\nEligibility & Selection Criteria"
+
 GATES_CONFIRM = "Grand Challenges\nRules & Guidelines\nGates Foundation"
 
 BASES = {
@@ -164,6 +166,23 @@ BASES = {
             "unsolicited grant proposals.",
         ],
     },
+    "rwjf": {
+        "path": "agencies/rwjf.yaml",
+        "label": "Robert Wood Johnson Foundation",
+        "detected": [
+            "Seeding Research, Networking, and Capacity Building at Minority-Serving "
+            "Institutions\n2026 " + RWJF_CONFIRM,
+            "Connecting Champions for Diversity, Equity, Inclusion, and Belonging\n"
+            "Robert Wood Johnson Foundation\n" + RWJF_CONFIRM,
+        ],
+        "unconfirmed": [
+            # Names the foundation but is not a call.
+            "Robert Wood Johnson Foundation\nShop talk for researchers. This monthly "
+            "newsletter covers research news and opportunities.",
+            # A call with no selection criteria section.
+            "RWJF Call for Proposals\nKey Dates & Deadlines\nTotal Awards",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -189,6 +208,8 @@ OTHER_SPONSORS = [
     "Foundation request for applications funds related autism work.",
     "Program Solicitation NSF 26-503\nNational Science Foundation\nProposers may "
     "also seek support from the Alfred P. Sloan Foundation for related work.",
+    "Notice of Funding Opportunity PA-26-102\nNational Institutes of Health\nApplicants "
+    "may also answer a Robert Wood Johnson Foundation Call for Proposals.",
 ]
 
 
@@ -700,6 +721,41 @@ class TestSloan(unittest.TestCase):
             self.assertIn(inside, body, sid)
             self.assertNotIn(outside, body, sid)
         self.assertIn("Overview text", sections["1"]["body"])
+
+
+class TestRwjf(unittest.TestCase):
+    CHILD = {"criteria": [{
+        "section": "*", "group": "Merit", "name": "Fit to the call", "max": 100,
+        "look_for": "How well the proposal responds to the purpose of the call.",
+    }]}
+
+    def test_rwjf_passes_check_base(self):
+        check_passes(self, "rwjf")
+
+    def test_rwjf_base_is_criteria_less(self):
+        # Selection criteria change per call.
+        base = load_base("rwjf")
+        self.assertFalse(base.get("criteria"))
+        self.assertFalse(base.get("heading_patterns"))
+
+    def test_rwjf_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "rwjf", self.CHILD)
+
+    def test_rwjf_detected(self):
+        detected(self, "rwjf")
+
+    def test_rwjf_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "rwjf")
+
+    def test_no_other_base_claims_rwjf_fixtures(self):
+        no_other_base_claims(self, "rwjf")
+
+    def test_federal_solicitation_citing_a_foundation_call_is_not_claimed(self):
+        # The NIH-style entry in OTHER_SPONSORS names the foundation and its call.
+        mine = [r for r in dc.SPONSORS if r["base"] == BASES["rwjf"]["path"]]
+        text = [t for t in OTHER_SPONSORS if "Robert Wood Johnson" in t][0]
+        self.assertIsNone(dc.detect_sponsor(text, mine)[0])
+        self.assertIsNone(dc.detect_sponsor(text)[0])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,63 @@
+# RWJF base: the standing framing shared by the Robert Wood Johnson Foundation (RWJF)
+# calls for proposals. A solicitation config extends this file and adds the criteria.
+#
+# THIS BASE HOLDS NO CRITERIA AND NO OUTLINE. Each RWJF call carries its own
+# "Eligibility & Selection Criteria" section, and the two read differ in content: for
+# the Connecting Champions call it lists applicant requirements (tax status, location,
+# the ability to manage large grants, national reach); for the Seeding Research call
+# it lists who is eligible and what a strong application shows (a documented track
+# record in community-based work, community relationships, social science focus).
+# Neither gives scored factors or weights, and neither matches the other. The pages
+# also set no proposal outline; the "Full Funding Opportunity" document each page
+# links to, which would hold the application questions, sits on my.rwjf.org and
+# answered an automated fetch with "Request Rejected". A base criterion or heading
+# pattern would therefore be untraced. The drafting model writes the criteria from the
+# call, where the trace check verifies them against its text.
+#
+# SOURCES (all retrieved 2026-12-07; the call pages were reached, the full documents
+# were blocked)
+# - Seeding Research, Networking, and Capacity Building at Minority-Serving
+#   Institutions, "2026 Call for Proposals" (letters of intent due 2026-10-01):
+#     https://www.rwjf.org/en/grants/active-funding-opportunities/2026/seeding-research-networking-and-capacity-building-at-minority-serving-institutions.html
+# - Connecting Champions for Diversity, Equity, Inclusion, and Belonging in the Health
+#   Professions, "Call for Proposals" (letters of intent due 2026-09-24, full
+#   proposals 2027-01-22):
+#     https://www.rwjf.org/en/grants/active-funding-opportunities/2026/connecting-champions-for-diversity-equity-inclusion-and-belonging.html
+# - The listing of active calls:
+#     https://www.rwjf.org/en/grants/active-funding-opportunities.html
+# No version number is given; each page carries the year in its URL. Both pages
+# share the sections "Introduction & Purpose", "Eligibility & Selection Criteria",
+# "Key Dates & Deadlines" and "Total Awards", and both run in stages that begin with
+# a letter of intent ("Deadline for receipt of Letters of Intent."). The pages name
+# the foundation "RWJF"; the full name appears only in the site's footer and
+# newsletter text, so the SPONSORS row proposes on either form.
+
+name: "RWJF call for proposals"
+reviewer_role: >
+  a reviewer for the Robert Wood Johnson Foundation (RWJF) evaluating a response to a
+  call for proposals against the purpose, eligibility and selection criteria that the
+  call states
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+rfa_context: >
+  The Robert Wood Johnson Foundation (RWJF) issues calls for proposals, each with its
+  own introduction and purpose, eligibility and selection criteria, key dates and
+  total awards. Calls run in stages: a letter of intent comes first, and selected
+  applicants are invited to a later stage, which may be a presentation or a full
+  proposal. RWJF is committed to health equity and to a fair and just opportunity for
+  everyone to be as healthy as possible. The selection criteria change from call to
+  call and come from the call being reviewed against. Judge only the text provided;
+  the budget, letters of support and other attachments are separate and are not shown.
+
+section_groups: {}
+
+keywords: []
