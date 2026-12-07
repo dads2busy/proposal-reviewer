@@ -172,7 +172,9 @@ Work in this order:
    heading line, and let it accept whatever markup comes before the label: a
    heading may be a `##` line, a bold line or plain text, so write
    `'^[#*\s]*TA1\.\s'`, not `'^## TA1\.'`. The lines attached are as the draft
-   has them; a heading shown in bold may have no `#` at all.
+   has them; a heading shown in bold may have no `#` at all. Do not end a pattern
+   with `$` unless the heading line ends at the label: Word headings often carry
+   markup (`]{.underline}`, `**`) or a page note after it.
 2. **Split where a criterion spans several sections.** A criterion with
    `section: "*"`, or one whose section holds several of the sections named in step
    1, is scored on more text than it should be, or on the opening pages only. In a

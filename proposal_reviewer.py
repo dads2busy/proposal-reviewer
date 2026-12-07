@@ -105,10 +105,20 @@ def extract_text(path: Path, stop_marker=None) -> str:
 def cut_at_stop_marker(text, stop_marker):
     """The text before `stop_marker`, which keeps references and appendices out of
     the last scored section. Only the scored text is cut: the keyword scan reads
-    the whole document, since required attachments often follow the marker."""
-    if stop_marker and stop_marker in text:
-        return text.split(stop_marker)[0]
-    return text
+    the whole document, since required attachments often follow the marker.
+
+    A markdown `#` heading line holding the marker wins over an earlier mention,
+    which is usually a table-of-contents link or a page-limit note: cutting there
+    would leave no sections to score. Text without such a heading (a PDF) is cut
+    at the first mention, as before."""
+    if not stop_marker or stop_marker not in text:
+        return text
+    pos = 0
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith("#") and stop_marker in line:
+            return text[:pos]
+        pos += len(line)
+    return text.split(stop_marker)[0]
 
 
 def clean_heading(raw: str) -> str:
@@ -173,12 +183,24 @@ def parse_sections(md: str, heading_patterns=None) -> dict:
     return sections
 
 
+def child_ids(sections, sid):
+    """Subsections of `sid` (7.1, 7.2.3 for 7), in document order."""
+    return [s for s in sections if s.startswith(str(sid) + ".")]
+
+
 def get_body(sections, full_text, sid):
+    """The text a criterion on `sid` reads. A section with no text of its own
+    (a heading followed at once by its subsections) reads its subsections."""
     if sid in (None, "", "*", "all"):
         return full_text, "(full document)"
     sec = sections.get(str(sid))
     if sec and sec["body"]:
         return sec["body"], sec["title"]
+    if sec:
+        parts = [f"{sections[c]['title']}\n{sections[c]['body']}"
+                 for c in child_ids(sections, sid) if sections[c]["body"]]
+        if parts:
+            return "\n\n".join(parts), sec["title"]
     return "", None
 
 
@@ -597,6 +619,14 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
     print(f"Criteria: {len(cfg['criteria'])}  |  Total points: "
           f"{cfg.get('total_points', sum(c['max'] for c in cfg['criteria']))}")
     print(f"Parsed numbered sections: {sorted(sections)}")
+    marker = cfg.get("stop_marker")
+    if marker and keyword_text and len(keyword_text) > len(full_text):
+        kept = 100 * len(full_text) // max(1, len(keyword_text))
+        print(f"Stop marker {marker!r} keeps the first {kept}% of the text "
+              f"({len(full_text):,} of {len(keyword_text):,} chars).")
+        if not sections:
+            print("  ⚠ No sections are left before it. It may be matching a table of "
+                  "contents or a note; use a longer marker, or remove it.")
     max_chars = int(cfg.get("max_section_chars", DEFAULT_MAX_SECTION_CHARS))
     num_ctx = int(cfg.get("num_ctx", DEFAULT_NUM_CTX))
     # ~4 chars/token, less a reserve for the system prompt, criterion and reply.
@@ -610,6 +640,8 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
         print(f"{str(crit.get('section')):>8}  {'yes' if body else 'NO':>5}  "
               f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} (/{crit['max']}){flag}")
     used = {str(c.get("section")) for c in cfg["criteria"]}
+    used |= {c for s in list(used) if s in sections and not sections[s]["body"]
+             for c in child_ids(sections, s)}
     unread = [s for s in sorted(sections) if s not in used and sections[s]["body"].strip()]
     if unread:
         note = " (whole-document criteria aside)" if used & {"*", "all"} else ""

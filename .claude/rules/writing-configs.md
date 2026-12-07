@@ -92,8 +92,10 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   step that reuses a reviewer model, not a third reviewer. It may carry its own
   `provider:` prefix and is resolved against its own backend, so naming a local model
   here while the ensemble runs remotely (or the reverse) works.
-- `stop_marker` (optional): truncate the scored text at the first occurrence of this
-  string; use it to drop references/appendices the last section would otherwise absorb.
+- `stop_marker` (optional): truncate the scored text at this string: at the first
+  markdown `#` heading line holding it, or, when no heading holds it, at its first
+  occurrence (so a table-of-contents link does not cut the whole proposal). `--dry-run`
+  prints how much text it keeps; use it to drop references/appendices the last section would otherwise absorb.
   The keyword scan still reads the whole document, so a keyword may name an appendix.
   A criterion scored from material after the marker cannot be reviewed; list it in the
   notes rather than as a criterion.
@@ -124,7 +126,9 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 - `criteria`: list of scored items, each:
   - `id` (optional): stable name for the criterion. Required on every criterion of a
     base config, since `criteria_drop` and `criteria_override` refer to it.
-  - `section`: numbered narrative id (`"1.2"`) OR `"*"` for whole-document.
+  - `section`: numbered narrative id (`"1.2"`) OR `"*"` for whole-document. A section
+    with no text of its own before its first subsection reads its subsections
+    (`"7"` reads 7.1 and 7.2).
   - `name`, `max`, `look_for` (what reviewers reward).
   - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`**.
 - `keywords`: deterministic regex scan. Each entry: `pattern` (lowercased regex), `category`,

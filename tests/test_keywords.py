@@ -73,5 +73,63 @@ class TestDryRunUnreadSections(unittest.TestCase):
         self.assertIn("Sections no criterion reads: ['2']", report)
 
 
+
+class TestStopMarkerAndParents(unittest.TestCase):
+    DOC = ("[9. References Cited](#refs)\n\n# 1. Aims\nAims text.\n\n"
+           "# 7. Team\n## 7.1 People\nWho.\n## 7.2 Plan\nHow.\n\n"
+           "# 9. References Cited\nSmith 2020.\n")
+
+    def test_marker_cuts_at_the_heading_not_the_contents_link(self):
+        from proposal_reviewer import cut_at_stop_marker
+        out = cut_at_stop_marker(self.DOC, "References Cited")
+        self.assertIn("Aims text.", out)
+        self.assertNotIn("Smith 2020", out)
+        self.assertTrue(out.rstrip().endswith("How."))
+
+    def test_marker_without_a_heading_cuts_at_first_mention(self):
+        from proposal_reviewer import cut_at_stop_marker
+        self.assertEqual(cut_at_stop_marker("a\nReferences\nb", "References"), "a\n")
+
+    def test_empty_parent_reads_its_subsections(self):
+        from proposal_reviewer import parse_sections, get_body
+        secs = parse_sections(self.DOC)
+        body, title = get_body(secs, self.DOC, "7")
+        self.assertIn("Who.", body)
+        self.assertIn("How.", body)
+        self.assertIn("Team", title)
+
+    def test_parent_with_its_own_text_reads_only_that(self):
+        from proposal_reviewer import parse_sections, get_body
+        doc = "# 7. Team\nIntro.\n## 7.1 People\nWho.\n"
+        body, _ = get_body(parse_sections(doc), doc, "7")
+        self.assertEqual(body, "Intro.")
+
+    def test_dry_run_notes_the_cut_and_counts_children_as_read(self):
+        import tempfile
+        from draft_config import run_dry_run
+        cfg = {"stop_marker": "References Cited",
+               "criteria": [{"section": "1", "name": "A", "max": 5, "look_for": "x"},
+                            {"section": "7", "name": "T", "max": 5, "look_for": "x"}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.md"
+            p.write_text(self.DOC)
+            report, _ = run_dry_run(cfg, p)
+        self.assertIn("Stop marker 'References Cited' keeps the first", report)
+        self.assertNotIn("Sections no criterion reads", report)
+        self.assertNotIn(" NO ", report)
+
+    def test_dry_run_warns_when_the_marker_leaves_nothing(self):
+        import tempfile
+        from draft_config import run_dry_run
+        cfg = {"stop_marker": "Aims",
+               "criteria": [{"section": "1", "name": "A", "max": 5, "look_for": "x"}]}
+        doc = "Preface mentions Aims.\n1.1 Aims\nText.\n"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.txt"
+            p.write_text(doc)
+            report, _ = run_dry_run(cfg, p)
+        self.assertIn("No sections are left before it", report)
+
+
 if __name__ == "__main__":
     unittest.main()
