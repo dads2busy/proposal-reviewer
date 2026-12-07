@@ -1,0 +1,102 @@
+"""Load a proposal config, resolving an optional `extends` base config.
+
+A config may name a base under configs/ (for example `agencies/nih.yaml`). The
+base supplies shared rubric pieces; the child adds or overrides. This module only
+merges YAML and knows nothing about any sponsor.
+"""
+import copy
+from pathlib import Path
+
+import yaml
+
+CONFIGS_DIR = Path(__file__).resolve().parent / "configs"
+
+MERGE_KEYS = ("criteria_drop", "criteria_override", "heading_patterns_replace")
+APPEND_LISTS = ("keywords", "heading_patterns", "required_elements")
+
+
+class ConfigError(Exception):
+    pass
+
+
+def load_raw(path):
+    data = yaml.safe_load(Path(path).expanduser().read_text())
+    return data if data is not None else {}
+
+
+def load_config(path):
+    child = load_raw(path)
+    ext = child.get("extends")
+    if not ext:
+        return child
+    base_path = CONFIGS_DIR / ext
+    if not base_path.is_file():
+        raise ConfigError(f"base config not found: {base_path} (extends: {ext})")
+    base = load_raw(base_path)
+    if base.get("extends"):
+        raise ConfigError(f"base config {ext} has its own extends; "
+                          "only one level is supported")
+    return merge_configs(base, child)
+
+
+def _base_criteria(base):
+    crits = copy.deepcopy(base.get("criteria") or [])
+    seen = []
+    for c in crits:
+        cid = c.get("id")
+        if not cid:
+            raise ConfigError(f"base criterion without an id: {c.get('name', c)}")
+        if cid in seen:
+            raise ConfigError(f"duplicate base criterion id: {cid}")
+        seen.append(cid)
+    return crits, seen
+
+
+def merge_configs(base, child):
+    out = copy.deepcopy(base)
+    for k, v in child.items():
+        if k in MERGE_KEYS or k in APPEND_LISTS or k in ("criteria", "rfa_context"):
+            continue
+        out[k] = copy.deepcopy(v)
+
+    if base.get("rfa_context") and child.get("rfa_context"):
+        out["rfa_context"] = base["rfa_context"] + "\n\n" + child["rfa_context"]
+    elif "rfa_context" in child:
+        out["rfa_context"] = child["rfa_context"]
+
+    for k in APPEND_LISTS:
+        if k == "heading_patterns" and child.get("heading_patterns_replace"):
+            if k in child:
+                out[k] = copy.deepcopy(child[k])
+            continue
+        if k in base or k in child:
+            out[k] = (copy.deepcopy(base.get(k) or [])
+                      + copy.deepcopy(child.get(k) or []))
+
+    crits, ids = _base_criteria(base)
+    valid = ", ".join(ids)
+    drops = set()
+    for d in child.get("criteria_drop") or []:
+        did = d.get("id") if isinstance(d, dict) else None
+        if did not in ids:
+            raise ConfigError(f"criteria_drop names unknown id {did!r}; "
+                              f"valid ids: {valid}")
+        drops.add(did)
+    overrides = child.get("criteria_override") or {}
+    for oid in overrides:
+        if oid not in ids:
+            raise ConfigError(f"criteria_override names unknown id {oid!r}; "
+                              f"valid ids: {valid}")
+    merged = []
+    for c in crits:
+        if c["id"] in drops:
+            continue
+        c.update(copy.deepcopy(overrides.get(c["id"]) or {}))
+        merged.append(c)
+    merged += copy.deepcopy(child.get("criteria") or [])
+    if merged or "criteria" in base or "criteria" in child:
+        out["criteria"] = merged
+
+    for k in MERGE_KEYS:
+        out.pop(k, None)
+    return out

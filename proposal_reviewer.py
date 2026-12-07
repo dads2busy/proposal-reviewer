@@ -31,6 +31,7 @@ except ImportError:
     sys.exit("Missing dependency: pyyaml.  Install with:  pip install pyyaml")
 
 import providers
+from config_loader import ConfigError, load_config
 from providers import ProviderError
 
 # Section text handed to a model per criterion. Raise via `max_section_chars` in
@@ -583,6 +584,8 @@ def render(md_path: Path):
 
 def dry_run(cfg, sections, full_text):
     print(f"Config: {cfg.get('name','(unnamed)')}")
+    if cfg.get("extends"):
+        print(f"Base: {cfg['extends']}")
     print(f"Models: {cfg.get('models')}")
     print(f"Criteria: {len(cfg['criteria'])}  |  Total points: "
           f"{cfg.get('total_points', sum(c['max'] for c in cfg['criteria']))}")
@@ -751,7 +754,10 @@ def main():
                     help="Skip pinging both backends before a full run")
     args = ap.parse_args()
 
-    cfg = yaml.safe_load(Path(args.config).expanduser().read_text())
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as e:
+        sys.exit(str(e))
     if args.models:
         cfg["models"] = args.models
     models = cfg.get("models")

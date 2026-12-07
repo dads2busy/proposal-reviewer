@@ -11,6 +11,21 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 
 ## Schema
 
+- `extends` (optional): path under `configs/` of a base config, for example
+  `agencies/nih.yaml`. The base supplies shared criteria, keywords and context; this file
+  adds to or overrides it. One level only: a base may not itself extend. Merge rules:
+  scalars and mappings in this file replace the base's; `rfa_context` is the base's text,
+  a blank line, then this file's; `keywords`, `heading_patterns` and `required_elements`
+  are the base's list followed by this file's; `criteria` is the base's criteria minus
+  `criteria_drop`, with `criteria_override` applied, followed by this file's own.
+  A config without `extends` loads as written.
+- `criteria_drop` (with `extends`): list of `{id, source}` or `{id, drop_reason}`
+  mappings naming base criteria to leave out, with the solicitation text or the reason.
+  An unknown id is an error that lists the valid ids.
+- `criteria_override` (with `extends`): map of base criterion `id` to the fields to
+  replace, for example `c: {max: 9}`. Other fields of that criterion are kept.
+- `heading_patterns_replace` (with `extends`): `true` uses this file's `heading_patterns`
+  alone instead of appending them to the base's.
 - `name`: human label shown in report headers.
 - `total_points`: grand total (defaults to the sum of criterion maxes if omitted).
 - `reviewer_role`: persona injected into the system prompt
@@ -66,6 +81,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 - `section_groups`: map a section-id prefix → the scored section it rolls up into.
 - `section_totals`: published subtotal per scored section (drives the overall-scores table).
 - `criteria`: list of scored items, each:
+  - `id` (optional): stable name for the criterion. Required on every criterion of a
+    base config, since `criteria_drop` and `criteria_override` refer to it.
   - `section`: numbered narrative id (`"1.2"`) OR `"*"` for whole-document.
   - `name`, `max`, `look_for` (what reviewers reward).
   - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`**.
