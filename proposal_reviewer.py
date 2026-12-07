@@ -280,7 +280,9 @@ def section_batches(crit, sections, full_text, max_chars):
     listed order while the joined text (each preceded by its title line, joined by a
     blank line) stays within `max_chars`; a section over the cap goes alone, and a
     missing section is a batch of its own with found False. A one-section criterion
-    gives one batch whose title and body are what get_body returns."""
+    gives one batch whose title and body are what get_body returns, and so does a
+    batch that holds one section: its title goes only in the PROPOSAL SECTION line,
+    so a section that fits the cap is not pushed over it by its own title."""
     pairs = criterion_sections(crit)
     if len(pairs) == 1:
         sid, w = pairs[0]
@@ -292,8 +294,11 @@ def section_batches(crit, sections, full_text, max_chars):
     def flush():
         nonlocal cur
         if cur:
-            titles = cur.pop("titles")
+            titles, bodies = cur.pop("titles"), cur.pop("bodies")
             cur["title"] = "; ".join(t for t in titles if t)
+            cur["body"] = (bodies[0] if len(bodies) == 1 else
+                           "\n\n".join(f"{t}\n{b}" for t, b in zip(titles, bodies)))
+            cur.pop("size")
             batches.append(cur)
         cur = None
 
@@ -304,16 +309,17 @@ def section_batches(crit, sections, full_text, max_chars):
             batches.append({"ids": [sid], "weight": w, "title": None, "body": "",
                             "found": False})
             continue
-        piece = f"{title}\n{body}"
-        if cur and len(cur["body"]) + 2 + len(piece) <= max_chars:
+        piece = len(title or "") + 1 + len(body)
+        if cur and cur["size"] + 2 + piece <= max_chars:
             cur["ids"].append(sid)
             cur["weight"] += w
             cur["titles"].append(title)
-            cur["body"] += "\n\n" + piece
+            cur["bodies"].append(body)
+            cur["size"] += 2 + piece
         else:
             flush()
-            cur = {"ids": [sid], "weight": w, "titles": [title], "body": piece,
-                   "found": True}
+            cur = {"ids": [sid], "weight": w, "titles": [title], "bodies": [body],
+                   "size": piece, "found": True}
     flush()
     return batches
 
@@ -328,12 +334,13 @@ def _part_label(part):
     return "\u00a7" + ", ".join(part["ids"])
 
 
-def _part_status(part):
-    if part.get("missing"):
-        return " (not found)"
+def _part_score(part, mx):
+    """A part's score line, `§ids: n/max` with its status. An unparsed part shows
+    `-` for its score, since it does not count toward the criterion's."""
     if part.get("unparsed"):
-        return " (unparsed)"
-    return ""
+        return f"{_part_label(part)}: -/{mx} (unparsed, not counted)"
+    status = " (not found)" if part.get("missing") else ""
+    return f"{_part_label(part)}: {part.get('awarded', 0)}/{mx}{status}"
 
 
 def combine_parts(crit, parts):
@@ -354,8 +361,8 @@ def combine_parts(crit, parts):
     total_w = sum(weight.values())
     n_secs = sum(len(p["ids"]) for p in parts)
     k_unparsed = sum(len(p["ids"]) for p in parts if p.get("unparsed"))
-    just = [f"{_part_label(p)}: {p.get('awarded', 0)}/{mx}{_part_status(p)}\n"
-            f"{(p.get('justification') or '').strip()}" for p in parts]
+    just = [f"{_part_score(p, mx)}\n{(p.get('justification') or '').strip()}"
+            for p in parts]
     if k_unparsed:
         just.append(f"{k_unparsed} of {n_secs} sections unparsed")
     strengths, gaps = [], []
@@ -371,8 +378,11 @@ def combine_parts(crit, parts):
     else:
         mean = sum(weight[id(p)] * int(p.get("awarded", 0)) for p in scored) / total_w
         awarded = max(0, min(math.floor(mean + Fraction(1, 2)), mx))
-    return {"awarded": awarded, "max": mx, "strengths": strengths, "gaps": gaps,
-            "justification": "\n".join(just), "parts": parts}
+    out = {"awarded": awarded, "max": mx, "strengths": strengths, "gaps": gaps,
+           "justification": "\n".join(just), "parts": parts}
+    if k_unparsed:
+        out["unparsed_sections"] = [k_unparsed, n_secs]
+    return out
 
 
 def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None):
@@ -411,8 +421,8 @@ def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None)
             if len(parts) == 1:
                 lines[-1] += f"_{res.get('justification','').strip()}_\n"
             else:
-                lines += [f"- {_part_label(p)}: {p.get('awarded', 0)}/{crit['max']}"
-                          f"{_part_status(p)}" for p in parts]
+                lines += [f"- {_part_score(p, crit['max'])}" for p in parts]
+                lines += ["", res.get("justification", "").strip(), ""]
             lines += [f"- ✓ {s}" for s in res.get("strengths", [])]
             lines += [f"- ✗ {g}" for g in res.get("gaps", [])]
         results.append(res)
@@ -693,6 +703,10 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     for crit, x, y in zip(cfg["criteria"], ra, rb):
         flag = " ★" if abs(x["awarded"] - y["awarded"]) >= 2 else ""
         att = " (attachment-based)" if crit.get("attachment_based") else ""
+        for who, r in ((A, x), (B, y)):
+            if r.get("unparsed_sections"):
+                k, n = r["unparsed_sections"]
+                att += f" ({k} of {n} sections unparsed: {who})"
         L.append(f"| {crit['name']}{att}{flag} | {crit['max']} | {x['awarded']} | {y['awarded']} |")
 
     gaps = []
@@ -796,7 +810,9 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
                   f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} "
                   f"(/{crit['max']}){tag}{flag}")
             used.add(sid)
-        k = len(section_batches(crit, sections, full_text, max_chars))
+        # A missing section makes no call.
+        k = sum(1 for b in section_batches(crit, sections, full_text, max_chars)
+                if b["found"])
         calls += k
         if len(pairs) > 1:
             multi.append(f"  {crit['name']}: {len(pairs)} sections in {k} calls")

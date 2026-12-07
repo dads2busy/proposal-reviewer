@@ -5,6 +5,7 @@ base supplies shared rubric pieces; the child adds or overrides. This module onl
 merges YAML and knows nothing about any sponsor.
 """
 import copy
+import math
 import sys
 from pathlib import Path
 
@@ -49,6 +50,9 @@ def section_errors(crit, label):
     has_one, has_many = "section" in crit, "sections" in crit
     if has_one and has_many:
         return [f"{label}: give `section` or `sections`, not both."]
+    if has_one and crit["section"] is None:
+        return [f"{label}: section is empty; give a section id or \"*\" for the "
+                "whole document."]
     if not has_many:
         return []
     secs = crit["sections"]
@@ -62,6 +66,12 @@ def section_errors(crit, label):
     if not ids:
         return [f"{label}: `sections` is empty."]
     errors = []
+    # YAML reads an unquoted 4.10 as the number 4.1, so a numeric id may already
+    # name the wrong section.
+    unquoted = [i for i in ids if not isinstance(i, str)]
+    if unquoted:
+        errors.append(f"{label}: `sections` ids must be quoted strings, such as "
+                      f"\"4.10\"; quote {', '.join(repr(i) for i in unquoted)}.")
     ids = [str(i) for i in ids]
     if any(i in ("*", "all") for i in ids):
         errors.append(f"{label}: `sections` cannot include \"*\"; "
@@ -70,7 +80,8 @@ def section_errors(crit, label):
     if dupes:
         errors.append(f"{label}: `sections` repeats {', '.join(dupes)}.")
     for i, w in zip(ids, weights):
-        if isinstance(w, bool) or not isinstance(w, (int, float)) or w <= 0:
+        if (isinstance(w, bool) or not isinstance(w, (int, float))
+                or not math.isfinite(w) or w <= 0):
             errors.append(f"{label}: weight for section {i} must be a positive "
                           f"number, not {w!r}.")
     if len(ids) > 1 and not crit.get("group"):

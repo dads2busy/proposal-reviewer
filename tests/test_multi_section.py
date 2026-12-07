@@ -136,7 +136,7 @@ class TestScoringAcrossSections(unittest.TestCase):
                               sections=SPLIT)
         self.assertEqual(res["awarded"], 6)
         self.assertIn("1 of 2 sections unparsed", res["justification"])
-        self.assertIn("- \u00a72: 0/10 (unparsed)", report)
+        self.assertIn("- \u00a72: -/10 (unparsed, not counted)", report)
         res, _ = _review(_crit(sections=["1", "2"]), {"AAA": None, "BBB": None},
                          sections=SPLIT)
         self.assertEqual(res["awarded"], 0)
@@ -211,9 +211,6 @@ class TestScoringAcrossSections(unittest.TestCase):
         self.assertEqual(d[0]["section"], "3")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 import contextlib
 import io
@@ -255,11 +252,11 @@ class TestDryRunListedSections(unittest.TestCase):
         cfg = {"criteria": [_crit(name="One", section="1"),
                             _crit(name="Many", sections=["1", "2", "9"])]}
         out = _dry(cfg, SPLIT)
-        n = sum(len(pr.section_batches(c, SPLIT, "full", 14000))
-                for c in cfg["criteria"])
-        self.assertEqual(n, 4)
+        n = sum(1 for c in cfg["criteria"]
+                for b in pr.section_batches(c, SPLIT, "full", 14000) if b["found"])
+        self.assertEqual(n, 3)                   # the missing section makes no call
         self.assertIn(f"Model calls per model: {n}\n", out)
-        self.assertIn("  Many: 3 sections in 3 calls\n", out)
+        self.assertIn("  Many: 3 sections in 2 calls\n", out)
         self.assertNotIn("One: ", out)
         self.assertLess(out.index("Model calls"), out.index("Keyword coverage"))
 
@@ -298,3 +295,87 @@ class TestAttachmentBased(unittest.TestCase):
         crit["attachment_based"] = True
         errors, _ = dc._check({"criteria": [crit], "models": ["a", "b"]}, True)
         self.assertFalse(any("attachment_based" in e for e in errors))
+
+
+class TestUnparsedInReports(unittest.TestCase):
+    def test_per_model_report_shows_justifications_and_unparsed(self):
+        res, report = _review(_crit(sections=["1", "2"]), {"AAA": 6, "BBB": None},
+                              sections=SPLIT)
+        self.assertIn("- §2: -/10 (unparsed, not counted)", report)
+        self.assertNotIn("§2: 0/10", report)
+        self.assertIn("j AAA", report)                    # per-section justification
+        self.assertIn("1 of 2 sections unparsed", report)
+        self.assertEqual(res["unparsed_sections"], [1, 2])
+
+    def test_per_model_report_justification_when_parsed(self):
+        _, report = _review(_crit(sections=["1", "2"]), {"AAA": 6, "BBB": 4},
+                            sections=SPLIT)
+        self.assertIn("j AAA", report)
+        self.assertIn("j BBB", report)
+        self.assertNotIn("unparsed", report)
+
+    def _combined(self, ra, rb):
+        crit = _crit(name="Merit", sections=["1", "2"])
+        cfg = {"name": "T", "total_points": 10, "criteria": [crit],
+               "section_totals": {"G": 10}}
+        return pr.build_combined(cfg, ["m1", "m2"], {"m1": [ra], "m2": [rb]},
+                                 100.0, [], [])
+
+    def test_combined_marks_unparsed_sections(self):
+        crit = _crit(sections=["1", "2"])
+        parsed = {"awarded": 6, "ids": ["1"], "weight": 1.0, "missing": False}
+        bad = {"awarded": 0, "ids": ["2"], "weight": 1.0, "missing": False,
+               "unparsed": True}
+        ra = pr.combine_parts(crit, [parsed, bad])
+        rb = pr.combine_parts(crit, [parsed, dict(bad, unparsed=False, awarded=4)])
+        md = self._combined(ra, rb)
+        row = [l for l in md.splitlines() if l.startswith("| Merit")][0]
+        self.assertIn("(1 of 2 sections unparsed", row)
+        self.assertIn("m1", row)
+        self.assertNotIn("m2", row)
+        md = self._combined(rb, rb)
+        self.assertNotIn("unparsed", md)
+
+
+class TestLoneBatchBody(unittest.TestCase):
+    def test_lone_section_that_just_fits_is_not_cut(self):
+        body = "Z" * 99 + "!"                 # exactly the cap
+        secs = {"1": {"title": "1 Long title", "body": body},
+                "2": {"title": "2 Plan", "body": "BBB" + "q" * 50}}
+        crit = _crit(sections=["1", "2"])
+        batches = pr.section_batches(crit, secs, "full", 100)
+        self.assertEqual([b["ids"] for b in batches], [["1"], ["2"]])
+        self.assertEqual(batches[0]["body"], body)
+        self.assertEqual(batches[0]["title"], "1 Long title")
+        seen = []
+        pr.review_with_model("m", {"criteria": [crit], "max_section_chars": 100},
+                             secs, "full", chat_fn=_scores_by_text({"ZZZ": 5, "BBB": 5}, seen))
+        self.assertEqual(len(seen), 2)
+        self.assertTrue(seen[0].endswith("PROPOSAL SECTION — 1 Long title:\n" + body))
+        out = _dry({"criteria": [crit]}, secs, max_section_chars=100)
+        self.assertNotIn("TRUNCATED", out)
+
+
+class TestSectionErrorsMore(unittest.TestCase):
+    def test_null_section_rejected(self):
+        errs = config_loader.section_errors({"section": None}, "C")
+        self.assertEqual(len(errs), 1)
+        self.assertIn("section is empty", errs[0])
+        self.assertEqual(config_loader.section_errors({"section": "*"}, "C"), [])
+
+    def test_unquoted_ids_in_sections(self):
+        E = config_loader.section_errors
+        for secs in ([4.10, 4.2], {4.1: 1, "4.2": 1}, [1, "2"]):
+            errs = E({"sections": secs, "group": "G"}, "C")
+            self.assertTrue(any("quote" in e for e in errs), (secs, errs))
+        self.assertEqual(E({"sections": ["4.10", "4.2"], "group": "G"}, "C"), [])
+
+    def test_non_finite_weights_rejected(self):
+        for w in (float("nan"), float("inf")):
+            errs = config_loader.section_errors(
+                {"sections": {"1": w, "2": 1}, "group": "G"}, "C")
+            self.assertTrue(errs, w)
+
+
+if __name__ == "__main__":
+    unittest.main()
