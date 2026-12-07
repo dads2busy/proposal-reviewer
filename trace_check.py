@@ -12,12 +12,13 @@ import yaml
 
 # Tuned 2026-12-07 on 40 correct and 40 wrong quotes from NSF, NIH, DOE SC, CDMRP, Gates,
 # Simons, Sloan and RWJF solicitations, matched through strip_page_furniture and
-# quote_found against pdftotext -layout text. Correct quotes passed 38 of 40 at gaps 0, 1,
+# quote_found against pdftotext -layout text. Correct quotes passed 37 of 40 at gaps 0, 1,
 # 2 and 3, and wrong quotes passed 0 of 40; at gap 6, 6 wrong quotes passed (5-word
 # omissions). Gaps 0 to 3 tie on that data; 3 is the smallest that keeps the unit
 # fixtures (an inline 3-token header, a 2-token skip). Known misses: a table cell that
-# -layout interleaves with its neighbour column (Sloan), and a running header over 120
-# characters (a long Chrome print title, NSF). Both become `trace: unverified`.
+# -layout interleaves with its neighbour column (Sloan), a running header over 120
+# characters (a long Chrome print title, NSF), and a Chrome print title that mentions
+# criteria or points (NIH), which strip_page_furniture keeps. All become `trace: unverified`.
 MAX_GAP = 3
 MIN_WORDS, MAX_WORDS = 8, 60
 BASES = ("published", "split", "ours")
@@ -74,28 +75,38 @@ def quote_found(quote, norm_text, max_gap=MAX_GAP):
     return False
 
 
+FURNITURE_MAX_CHARS = 120
+_KEEP = re.compile(r"point|pts|%|criteri", re.I)
 _PAGE_NO = re.compile(r"^\s*(?:(?:page\s+)?\d+(?:\s+of\s+\d+)?|-\s*\d+\s*-)\s*$", re.I)
 
 
 def strip_page_furniture(text):
     """Drop running headers, footers and bare page numbers from extracted text.
 
-    Pages are split on form feed (pdftotext emits one per page). A line under 120
-    characters that appears on 3 or more pages, compared with digits masked so that
-    "Page 7" and "Page 8" match, is page furniture. Lines that are only a page number
-    go too. Text with no form feed keeps everything but bare page-number lines."""
+    Pages are split on form feed (pdftotext emits one per page). A line under
+    FURNITURE_MAX_CHARS characters that appears on 3 or more pages, compared with digits masked so that
+    "Page 7" and "Page 8" match, is page furniture, unless it mentions points,
+    criteria or a negation word (masking digits would merge "Criterion 1 (40 points)"
+    with "Criterion 2 (30 points)", and a removed "Do not fund duplicates." would stop
+    vetoing). Lines that are only a page number go too. Text with no form feed keeps everything but bare page-number lines."""
     def key(ln):  # layout padding is not content; digits are masked
         return re.sub(r"\d+", "#", re.sub(r"\s+", " ", ln.strip()))
+
+    def furniture_candidate(ln):
+        k = key(ln)
+        return (bool(k) and len(k) < FURNITURE_MAX_CHARS and not _KEEP.search(k)
+                and not NEGATIONS.intersection(_tokens(k.casefold())))
 
     pages = text.split("\f")
     seen = {}
     for pg in pages:
-        for k in {key(ln) for ln in pg.split("\n") if ln.strip() and len(key(ln)) < 120}:
+        for k in {key(ln) for ln in pg.split("\n") if furniture_candidate(ln)}:
             seen[k] = seen.get(k, 0) + 1
     out = []
     for pg in pages:
         keep = [ln for ln in pg.split("\n")
-                if not _PAGE_NO.match(ln) and not (len(key(ln)) < 120 and seen.get(key(ln), 0) >= 3)]
+                if not _PAGE_NO.match(ln)
+                and not (furniture_candidate(ln) and seen.get(key(ln), 0) >= 3)]
         out.append("\n".join(keep))
     return "\f".join(out)
 

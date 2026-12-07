@@ -28,7 +28,7 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(r.unverified, ["Significance"])
 
     def test_ligature_nbsp_hyphenation_page_header(self):
-        text = "The pro-\nposal must de­scribe the ﬁnal plan.\nNSF 26-512\nfor dissemination"
+        text = "The pro-\nposal must de­scribe the ﬁnal plan.\nNSF p. 7\nfor dissemination"
         q = "The proposal must describe the final plan for dissemination"
         self.assertTrue(tc.quote_found(q, tc.normalize(text)))
         self.assertTrue(tc.quote_found("a b", tc.normalize("a b")))
@@ -209,9 +209,25 @@ class FurnitureTests(unittest.TestCase):
         q = ("The review panel will consider the quality of the plan for dissemination "
              "of results to the research community and the public.")
         self.assertTrue(tc.quote_found(q, tc.normalize(tc.strip_page_furniture(text))))
-        child = {"criteria": [crit(source=q, max=None, points_basis="ours")]}
-        child["criteria"][0].pop("max")
+        c = crit(source=q, points_basis="ours")
+        del c["max"]
+        child = {"criteria": [c]}
         self.assertEqual(tc.check_trace(child, text).errors, [])
+
+    def test_criterion_headings_not_stripped(self):
+        text = "\f".join(f"Criterion {i} ({p} points)\n{w} the proposed work in detail"
+                         for i, p, w in ((1, 40, "Assess"), (2, 30, "Judge"), (3, 20, "Rate")))
+        q = "Criterion 1 (40 points) Assess the proposed work in detail"
+        self.assertIn("Criterion 2 (30 points)", tc.strip_page_furniture(text))
+        self.assertTrue(tc.quote_found(q, tc.normalize(tc.strip_page_furniture(text))))
+
+    def test_repeated_negation_line_kept(self):
+        text = "\f".join(f"Review plans {a}.\nDo not duplicate.\nthen decide {b}."
+                         for a, b in (("first", "alpha"), ("second", "beta"), ("third", "gamma")))
+        stripped = tc.strip_page_furniture(text)
+        self.assertIn("Do not duplicate.", stripped)
+        self.assertFalse(tc.quote_found("Review plans first. then decide alpha.",
+                                        tc.normalize(stripped)))
 
     def test_furniture_needs_three_pages(self):
         text = self._pages(2)
