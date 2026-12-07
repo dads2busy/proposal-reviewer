@@ -313,6 +313,8 @@ class TestNsf(unittest.TestCase):
         pat = next(h["pattern"] for h in cfg["heading_patterns"] if h["id"] == "nsf.bi")
         self.assertTrue(re.search(pat, "## Broader Impacts"))
         self.assertTrue(re.search(pat, "**Broader Impacts**"))
+        self.assertTrue(re.search(pat, "4. Broader Impacts"))
+        self.assertTrue(re.search(pat, "## 4. Broader Impacts"))
         self.assertFalse(re.search(pat, "Broader Impacts. We will train"))
         self.assertFalse(re.search(pat, "The Broader Impacts of this work"))
 

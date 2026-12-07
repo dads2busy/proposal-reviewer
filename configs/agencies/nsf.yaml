@@ -89,7 +89,7 @@ rfa_context: >
   documents that are not shown.
 
 heading_patterns:
-  - {pattern: '^[#*\s]*Broader Impacts[*\s]*$', id: "nsf.bi"}
+  - {pattern: '^[#*\s]*(?:[A-E1-5][.):]\s+)?Broader Impacts[*\s]*$', id: "nsf.bi"}
   - {pattern: '^[#*\s]*Results from Prior NSF Support[*\s]*$', id: "nsf.prior"}
 
 section_groups: {}
