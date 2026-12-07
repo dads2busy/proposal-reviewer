@@ -76,6 +76,15 @@ class LoaderTest(unittest.TestCase):
         for k in ("criteria_drop", "criteria_override", "heading_patterns_replace"):
             self.assertNotIn(k, cfg)
 
+    def test_unverified_reports_override_and_drop(self):
+        from trace_check import mark_unverified
+        text = ("extends: agencies/base.yaml\n"
+                "criteria_drop:\n  - {id: b, source: s}\n"
+                "criteria_override:\n  c:\n    max: 9\n")
+        text = mark_unverified(text, [], overrides=["c"], drops=["b"])
+        cfg = cl.load_config(self.child(text.split("\n", 1)[1]))
+        self.assertEqual(cl.unverified_criteria(cfg), ["C", "dropped: b"])
+
     def test_unknown_override_id_lists_valid_ids(self):
         with self.assertRaises(cl.ConfigError) as cm:
             cl.load_config(self.child("criteria_override:\n  zz: {max: 1}\n"))

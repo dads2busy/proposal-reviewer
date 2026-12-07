@@ -33,6 +33,25 @@ class TraceTests(unittest.TestCase):
         self.assertTrue(tc.quote_found(q, tc.normalize(text)))
         self.assertTrue(tc.quote_found("a b", tc.normalize("a b")))
 
+    def test_scattered_quote_rejected(self):
+        words = "alpha bravo charlie delta echo foxtrot golf hotel".split()
+        text = " ".join(w + " x y z" for w in words)
+        self.assertFalse(tc.quote_found(" ".join(words), tc.normalize(text)))
+
+    def test_dropped_negation_rejected(self):
+        text = "reviewers will not assess the plan for data sharing and long term access"
+        q = "reviewers will assess the plan for data sharing and long term access"
+        self.assertFalse(tc.quote_found(q, tc.normalize(text)))
+
+    def test_whole_word_substring(self):
+        self.assertFalse(tc.quote_found("within thirty day", tc.normalize("within thirty days")))
+
+    def test_number_not_part_of_larger_number(self):
+        for t in ("up to 25,000 dollars", "up to 25.5 points"):
+            self.assertFalse(tc._has_number(25, t))
+        self.assertTrue(tc._has_number(25, "worth 25% of the score"))
+        self.assertTrue(tc._has_number(25, "(25 points)."))
+
     def test_too_short_quote_is_error(self):
         r = tc.check_trace({"criteria": [crit(source="Intellectual Merit")]}, "Intellectual Merit")
         self.assertTrue(any("words" in e for e in r.errors))
@@ -95,6 +114,40 @@ class TraceTests(unittest.TestCase):
         r = tc.check_trace({"criteria": [c]}, TEXT)
         self.assertEqual(r.ours, ["Ours one"])
         self.assertEqual(r.errors, [])
+
+
+class DropOverrideTests(unittest.TestCase):
+    def test_failing_override_and_drop_listed(self):
+        child = {"criteria_override": {"a": {"max": 25, "source": "Nothing like this appears in the text at all",
+                                             "points_basis": "published"},
+                                       "b": {"section": "2"}},
+                 "criteria_drop": [{"id": "x", "source": "A quote that is absent from the solicitation entirely"},
+                                   {"id": "y"}, {"id": "z", "drop_reason": "r"}]}
+        r = tc.check_trace(child, TEXT)
+        self.assertEqual(r.unverified_overrides, ["a"])
+        self.assertEqual(r.unverified_drops, ["x", "y"])
+        self.assertEqual(r.unverified, [])
+
+    def test_mark_block_override(self):
+        y = "extends: b.yaml\ncriteria_override:\n  a:\n    max: 3  # c\n  b: {max: 4}\n  c: {}\n"
+        out = tc.mark_unverified(y, [], overrides=["a", "b", "c"])
+        data = yaml.safe_load(out)
+        for k in "abc":
+            self.assertEqual(data["criteria_override"][k]["trace"], "unverified")
+        self.assertEqual(data["criteria_override"]["b"]["max"], 4)
+        self.assertIn("# c", out)
+
+    def test_mark_drops_appends_and_keeps_comments(self):
+        y = "extends: b.yaml  # base\ncriteria_drop:\n  - {id: x, source: s}\n"
+        out = tc.mark_unverified(y, [], drops=["x"])
+        self.assertIn("# base", out)
+        self.assertEqual(yaml.safe_load(out)["unverified_drops"], ["x"])
+        out = tc.mark_unverified(out, [], drops=["y"])
+        self.assertEqual(yaml.safe_load(out)["unverified_drops"], ["x", "y"])
+
+    def test_unmarkable_override_raises(self):
+        with self.assertRaises(ValueError):
+            tc.mark_unverified("criteria_override:\n  a: {max: 1}\n", [], overrides=["zz"])
 
 
 class MarkTests(unittest.TestCase):

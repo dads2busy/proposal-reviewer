@@ -31,11 +31,16 @@ def _tokens(norm):
     return re.findall(r"\w+", norm)
 
 
+NEGATIONS = frozenset({"not", "no", "nor", "never", "without", "except", "unless"})
+
+
 def quote_found(quote, norm_text, max_gap=MAX_GAP):
+    """Exact match on token boundaries, else an in-order match that skips at most
+    `max_gap` text tokens in total, none of them a negation word."""
     nq = normalize(quote)
     if not nq:
         return False
-    if nq in norm_text:
+    if re.search(rf"(?<!\w){re.escape(nq)}(?!\w)", norm_text):
         return True
     q = _tokens(nq)
     if not q:
@@ -45,11 +50,15 @@ def quote_found(quote, norm_text, max_gap=MAX_GAP):
     for i, w in enumerate(t):
         pos.setdefault(w, []).append(i)
     for start in pos.get(q[0], []):
-        cur = start
+        cur, budget = start, max_gap
         for w in q[1:]:
-            nxt = next((p for p in pos.get(w, []) if cur < p <= cur + max_gap + 1), None)
+            nxt = next((p for p in pos.get(w, []) if p > cur), None)
             if nxt is None:
                 break
+            skipped = t[cur + 1:nxt]
+            if len(skipped) > budget or NEGATIONS.intersection(skipped):
+                break
+            budget -= len(skipped)
             cur = nxt
         else:
             return True
@@ -61,6 +70,8 @@ class TraceResult:
     errors: list = field(default_factory=list)
     unverified: list = field(default_factory=list)
     ours: list = field(default_factory=list)
+    unverified_overrides: list = field(default_factory=list)  # override ids
+    unverified_drops: list = field(default_factory=list)      # dropped ids
 
 
 def _num(x):
@@ -70,7 +81,7 @@ def _num(x):
 
 
 def _has_number(n, text):
-    return re.search(rf"(?<![\w.]){re.escape(_num(n))}\b", text) is not None
+    return re.search(rf"(?<![\w])(?<!\d[.,]){re.escape(_num(n))}(?!\w)(?![.,]\d)", text) is not None
 
 
 def check_trace(child, solicitation_text):
@@ -78,9 +89,10 @@ def check_trace(child, solicitation_text):
     res = TraceResult()
     items = [(c.get("name", "?"), c, True) for c in child.get("criteria") or []]
     for cid, fields in (child.get("criteria_override") or {}).items():
-        if set(fields) - MAPPING_KEYS:
+        if set(fields) - MAPPING_KEYS - {"trace"}:
             items.append((str(cid), fields, False))
 
+    is_new_by_name = {n: new for n, _, new in items}
     splits = {}
     for name, c, is_new in items:
         bad = False
@@ -115,8 +127,8 @@ def check_trace(child, solicitation_text):
                 splits.setdefault(c["parent"], []).append((name, c))
         elif basis == "ours":
             res.ours.append(name)
-        if bad and is_new:
-            res.unverified.append(name)
+        if bad:
+            (res.unverified if is_new else res.unverified_overrides).append(name)
 
     for parent, members in splits.items():
         if any("max" not in c for _, c in members):
@@ -127,8 +139,9 @@ def check_trace(child, solicitation_text):
             if isinstance(src, str) and not _has_number(total, src):
                 res.errors.append(f"{name}: parts of {parent!r} sum to {_num(total)}, "
                                   "which does not appear in the source")
-                if name not in res.unverified and any(n == name for n, _, new in items if new):
-                    res.unverified.append(name)
+                lst = res.unverified if is_new_by_name.get(name) else res.unverified_overrides
+                if name not in lst:
+                    lst.append(name)
 
     for d in child.get("criteria_drop") or []:
         if not isinstance(d, dict):
@@ -137,20 +150,72 @@ def check_trace(child, solicitation_text):
         if src:
             if not quote_found(src, norm):
                 res.errors.append(f"drop {d.get('id')}: source quote not found in the solicitation")
+                res.unverified_drops.append(str(d.get("id")))
         elif not d.get("drop_reason"):
             res.errors.append(f"drop {d.get('id')}: needs a source or a drop_reason")
+            res.unverified_drops.append(str(d.get("id")))
     return res
 
 
-def mark_unverified(yaml_text, names):
-    """Insert `trace: unverified` after the `name:` line of each named criterion."""
+def _top_key(line):
+    m = re.match(r"([A-Za-z_][\w-]*)\s*:", line)
+    return m.group(1) if m else None
+
+
+def _mark_override(lines, oid):
+    """Put `trace: unverified` inside criteria_override[oid]; True if found."""
+    in_block, base = False, None
+    for i, line in enumerate(lines):
+        if re.match(r"\S", line) and not line.startswith("#"):
+            in_block = _top_key(line) == "criteria_override"
+            continue
+        m = re.match(r"^(\s+)([^\s#][^:]*?)\s*:(.*)$", line)
+        if not (in_block and m):
+            continue
+        if base is None:
+            base = len(m.group(1))
+        if len(m.group(1)) != base:
+            continue
+        try:
+            key = yaml.safe_load(m.group(2))
+        except yaml.YAMLError:
+            continue
+        if str(key) != str(oid):
+            continue
+        rest = m.group(3).split("#")[0].strip()
+        if rest.startswith("{"):
+            j = line.index("{") + 1
+            tail = line[j:]
+            sep = "" if tail.lstrip().startswith("}") else ", "
+            lines[i] = line[:j] + "trace: unverified" + sep + tail.lstrip() if sep \
+                else line[:j] + "trace: unverified" + tail
+            return True
+        if rest:
+            return False
+        indent = base + 2
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and not nxt.lstrip().startswith("#"):
+                indent = len(nxt) - len(nxt.lstrip())
+                break
+        lines.insert(i + 1, " " * indent + "trace: unverified")
+        return True
+    return False
+
+
+def mark_unverified(yaml_text, names, overrides=(), drops=()):
+    """Mark a child config's failed trace checks in its YAML text, keeping comments.
+
+    names: `criteria` items; `trace: unverified` goes after each `name:` line.
+    overrides: ids in `criteria_override`; `trace: unverified` goes inside that mapping.
+    drops: ids from `criteria_drop`; recorded in a top-level `unverified_drops: [..]`.
+    Reloads the result and raises ValueError if anything was not marked."""
     lines = yaml_text.split("\n")
     todo = set(names)
     out, in_criteria = [], False
     for line in lines:
         out.append(line)
         if re.match(r"\S", line) and not line.startswith("#"):
-            in_criteria = re.match(r"criteria\s*:", line) is not None
+            in_criteria = _top_key(line) == "criteria"
             continue
         m = re.match(r"^(\s*)(- )?name\s*:\s*(.*)$", line)
         if not (in_criteria and m):
@@ -163,10 +228,31 @@ def mark_unverified(yaml_text, names):
             todo.discard(val)
             indent = len(m.group(1)) + (2 if m.group(2) else 0)
             out.append(" " * indent + "trace: unverified")
+    for oid in overrides:
+        _mark_override(out, oid)
+
+    drops = [str(d) for d in drops]
+    if drops:
+        existing = (yaml.safe_load(yaml_text) or {}).get("unverified_drops") or []
+        allids = list(dict.fromkeys([str(x) for x in existing] + drops))
+        new = "unverified_drops: [" + ", ".join(allids) + "]"
+        idx = next((i for i, l in enumerate(out) if _top_key(l) == "unverified_drops"), None)
+        if idx is not None:
+            out[idx] = new
+        else:
+            while out and out[-1] == "":
+                out.pop()
+            out += [new, ""]
     result = "\n".join(out)
-    marked = {c.get("name") for c in (yaml.safe_load(result) or {}).get("criteria") or []
+
+    data = yaml.safe_load(result) or {}
+    marked = {c.get("name") for c in data.get("criteria") or []
               if isinstance(c, dict) and c.get("trace") == "unverified"}
+    ov = data.get("criteria_override") or {}
     missing = [n for n in names if n not in marked]
+    missing += [o for o in overrides
+                if not (isinstance(ov.get(o), dict) and ov[o].get("trace") == "unverified")]
+    missing += [d for d in drops if d not in [str(x) for x in data.get("unverified_drops") or []]]
     if missing:
-        raise ValueError(f"could not mark criteria: {', '.join(map(str, missing))}")
+        raise ValueError(f"could not mark: {', '.join(map(str, missing))}")
     return result

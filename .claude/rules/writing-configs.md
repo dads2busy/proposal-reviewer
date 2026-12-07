@@ -40,7 +40,10 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     supports the drop.
   - `trace: unverified`: inserted after a criterion's `name:` line by `mark_unverified`
     when its trace check failed, so the criterion can be found and fixed by hand.
-    Only `criteria` items are marked; override and drop problems are reported only.
+    A failing `criteria_override` entry gets the same `trace: unverified` inside its
+    mapping (it merges onto the criterion). A failing `criteria_drop` entry has its id
+    listed in a top-level `unverified_drops: [ids]`. `run_review.sh` refuses a config
+    with any of these (`dropped: <id>` for a drop) until a person checks them.
 - `heading_patterns_replace` (with `extends`): `true` uses this file's `heading_patterns`
   alone instead of appending them to the base's.
 - `name`: human label shown in report headers.
