@@ -41,6 +41,11 @@
 # Not reached: the Foundation's general grant proposal guidance, and each call's full
 # RFP, budget template and FAQ, which the Rules & Guidelines point to.
 #
+# KEYWORDS: "path to impact" is a section of both Application Instructions. The LMIC
+# keyword (low- and middle-income countries) comes from the pathogen call, which names
+# LMICs three times, and the Annual Meeting and nutrients calls, once each; the AI
+# call does not mention them, so it is a common emphasis, not a requirement.
+#
 # SECTION IDS are namespaced ("gates.introduction", "gates.proposal", "gates.impact")
 # so they cannot collide with the numbered headings of a proposal. No criterion here
 # reads them; a child's criteria may. The calls cap a proposal at two or three pages,
@@ -84,5 +89,4 @@ section_groups: {}
 
 keywords:
   - {pattern: "path to impact", category: "Proposal outline", label: "Path to impact"}
-  - {pattern: "hypothes[ie]s", category: "Proposal outline", label: "hypothesis for the proposed work"}
   - {pattern: "\\bLMICs?\\b|low- and middle-income", category: "Call emphasis", label: "low- and middle-income countries"}

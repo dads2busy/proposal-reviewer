@@ -55,6 +55,11 @@ providers:
     base_url: https://open-webui.rc.virginia.edu/api/
     api_key_env: UVARC_GenAI_API
 
+# Sizes: the guidelines cap the Proposal Narrative at 15 pages (request of $250,000 or
+# less) or 20 pages (above that), double-spaced in 11-point type. At roughly 1,800
+# characters a page that is 27,000 to 36,000 characters, so 40000 holds a whole
+# narrative in one section. 40000 characters is about 10,000 tokens (4 characters per
+# token), which fits the 24576-token window with room for the criterion text and reply.
 max_section_chars: 40000
 num_ctx: 24576
 
