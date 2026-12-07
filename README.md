@@ -600,4 +600,10 @@ The engine depends only on the Python standard library and PyYAML. The tests use
 
     python -m unittest discover -s tests
 
+To test drafting against a solicitation that one of the three example configs was
+written for, leave that example out, or the model returns it nearly unchanged:
+
+    python draft_config.py APPENDIX_A.pdf APPENDIX_C.pdf --out /tmp/igor.yaml \
+        --exclude-example arpa-h-igor.yaml --proposal DRAFT.docx
+
 Project conventions for working on the engine are in `CLAUDE.md`.

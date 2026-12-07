@@ -213,12 +213,29 @@ def attach(name, text):
     return f"=== FILE: {name} ===\n{text.strip()}\n=== END FILE: {name} ==="
 
 
-def draft_user_prompt(draft_prompt, solicitation, examples, schema_text):
-    """`solicitation` is a list of (file name, text), one per solicitation file."""
+def draft_user_prompt(draft_prompt, solicitation, examples, schema_text, excluded=()):
+    """`solicitation` is a list of (file name, text), one per solicitation file.
+
+    `excluded` names example configs to leave out. A solicitation that one of the
+    examples was written for gets that example back almost verbatim, so drafting it
+    tests nothing; leaving the example out makes the draft independent. The prompt
+    refers to the examples by name, so a note says which is missing and supplies
+    its `models` and `providers`, which the prompt says to copy."""
+    excluded = set(excluded)
     files = [attach(f"solicitation ({name})", text) for name, text in solicitation]
-    files += [attach(p.name, p.read_text()) for p in examples]
+    files += [attach(p.name, p.read_text()) for p in examples if p.name not in excluded]
     files.append(attach("writing-configs.md", schema_text))
-    return draft_prompt + "\n\nThe attached files follow.\n\n" + "\n\n".join(files)
+    prompt = draft_prompt
+    for p in examples:
+        if p.name not in excluded:
+            continue
+        cfg = yaml.safe_load(p.read_text()) or {}
+        keep = {k: cfg[k] for k in ("models", "providers") if k in cfg}
+        prompt += (f"\n\nNote: `{p.name}` is not attached for this run. Where these "
+                   "instructions refer to it, rely on the other examples and the "
+                   "schema. For `models` and `providers`, use:\n\n```yaml\n"
+                   + yaml.safe_dump(keep, sort_keys=False) + "```")
+    return prompt + "\n\nThe attached files follow.\n\n" + "\n\n".join(files)
 
 
 def extend_user_prompt(extend_prompt, solicitation, base_path, example_child,
@@ -809,6 +826,11 @@ def main():
                           "the sponsor (e.g. nsf)")
     grp.add_argument("--no-base", action="store_true",
                      help="Draft a full config without a sponsor base")
+    ap.add_argument("--exclude-example", metavar="NAME", action="append", default=[],
+                    choices=[p.name for p in EXAMPLES],
+                    help="Leave this example config out of the prompt, to test "
+                         "drafting for the solicitation it was written for "
+                         "(repeatable; full-config drafts only)")
     args = ap.parse_args()
 
     revising = bool(args.revise)
@@ -906,7 +928,11 @@ def main():
                                         None, schema)
         else:
             print(f"No base: {reason}; drafting a full config.", file=sys.stderr)
-            prompt = draft_user_prompt(draft_prompt, sol_texts, EXAMPLES, schema)
+            if args.exclude_example:
+                print("Leaving out example(s): " + ", ".join(args.exclude_example),
+                      file=sys.stderr)
+            prompt = draft_user_prompt(draft_prompt, sol_texts, EXAMPLES, schema,
+                                       excluded=args.exclude_example)
         what = (f"Drafting {out.name} from {', '.join(s.name for s in sols)} "
                 f"({size:,} characters)")
 

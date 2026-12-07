@@ -847,5 +847,27 @@ class TestShortContextQuote(unittest.TestCase):
         self.assertTrue(tc.check_trace(child, sol).errors)
 
 
+
+class TestExcludeExample(unittest.TestCase):
+    def test_excluded_example_is_not_attached_but_its_models_are(self):
+        draft, _, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        prompt = dc.draft_user_prompt(draft, [("sol.pdf", "SOLICITATION")],
+                                      dc.EXAMPLES, "SCHEMA",
+                                      excluded=["arpa-h-igor.yaml"])
+        self.assertNotIn("=== FILE: arpa-h-igor.yaml ===", prompt)
+        self.assertIn("=== FILE: cdc-ip-26-0102.yaml ===", prompt)
+        self.assertIn("`arpa-h-igor.yaml` is not attached", prompt)
+        self.assertIn("UVARC_GenAI_API", prompt)
+        # nothing of the IGoR rubric leaks through the note
+        self.assertNotIn("Digital twins of disease", prompt)
+
+    def test_default_attaches_all_examples(self):
+        draft, _, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        prompt = dc.draft_user_prompt(draft, [("sol.pdf", "S")], dc.EXAMPLES, "SCHEMA")
+        for p in dc.EXAMPLES:
+            self.assertIn(f"=== FILE: {p.name} ===", prompt)
+        self.assertNotIn("is not attached", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
