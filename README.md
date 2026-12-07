@@ -207,6 +207,10 @@ Ollama model instead.
    which dry-runs the config, sends the result and the draft's headings to the
    model, writes the corrected config (keeping the old one as `.yaml.bak`) and
    dry-runs it again. Repeat until the mapping is clean, or edit the YAML by hand.
+   A whole-document criterion (`section: "*"`) that is truncated may be split into
+   parts, one per section, whose points sum to the original's. The script checks
+   the points and that each part keeps the original quote; read the split to check
+   that each part covers the right part of the criterion.
 4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`
    files (`.gitignore` excludes those).
@@ -266,7 +270,8 @@ Run it on a login node. Before submitting, it:
 
 1. checks that the config declares the `uva` provider (UVA and hybrid runs);
 2. dry-runs the config against the proposal, and refuses to submit if a criterion
-   finds no section, since that criterion would score 0 (`--force` overrides);
+   finds no section, since that criterion would score 0, or is truncated, since the
+   models would see only the start of its text (`--force` overrides both);
 3. checks the UVA API (UVA and hybrid runs), and that Ollama and the models are
    installed (hybrid and Ollama-only runs).
 

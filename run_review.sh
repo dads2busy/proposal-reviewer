@@ -115,6 +115,19 @@ if printf '%s\n' "$report" | grep -Eq '^ *[^ ]+ +NO +'; then
        config (see \"Creating a config\" in README.md), or pass --force."
     fi
 fi
+# A truncated criterion is scored on the start of its section only, and a whole-
+# document criterion on the opening pages: the review would look complete but judge
+# part of the proposal.
+if printf '%s\n' "$report" | grep -q 'TRUNCATED'; then
+    if [ "$force" = 1 ]; then
+        echo "    Some criteria are truncated; they will be scored on part of their text. Submitting anyway (--force)."
+    else
+        die "Some criteria are truncated (\`TRUNCATED\` above): the models would see only
+       the start of their text. Map each to a smaller section, raise max_section_chars
+       and num_ctx together, or split a whole-document criterion with
+       draft_config.py --revise. Or pass --force."
+    fi
+fi
 
 # Exit 1 means some criteria are unverified (names on stdout); 2 means an error.
 rc=0; unverified=$(python3 "$REPO/config_loader.py" --unverified "$config") || rc=$?

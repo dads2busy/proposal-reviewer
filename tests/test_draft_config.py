@@ -869,5 +869,77 @@ class TestExcludeExample(unittest.TestCase):
         self.assertNotIn("is not attached", prompt)
 
 
+
+class TestReviseSplit(unittest.TestCase):
+    PARENT = {"name": "Merit", "section": "*", "group": "G", "max": 40,
+              "points_basis": "ours", "source": "Q", "look_for": "all"}
+
+    def part(self, name, section, mx, **kw):
+        c = {"name": name, "section": section, "group": "G", "max": mx,
+             "points_basis": "ours", "source": "Q", "look_for": "x",
+             "parent": "Merit"}
+        c.update(kw)
+        return c
+
+    def test_a_valid_split_is_allowed(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        new = {"name": "C", "criteria": [self.part("Merit: TA1", "4.1", 25),
+                                         self.part("Merit: TA2", "4.2", 15)]}
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_points_must_sum_to_the_parent(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        new = {"name": "C", "criteria": [self.part("A", "4.1", 25),
+                                         self.part("B", "4.2", 20)]}
+        self.assertTrue(any("sum to 45, not 40" in p
+                            for p in dc.non_mapping_changes(old, new)))
+
+    def test_parts_keep_source_group_and_basis_and_map_to_sections(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        new = {"name": "C", "criteria": [
+            self.part("A", "*", 20, source="other"),
+            self.part("B", "4.2", 20, group="H", points_basis="published")]}
+        problems = " ".join(dc.non_mapping_changes(old, new))
+        for frag in ("map it to a section", "copy the parent's `source`",
+                     "keep the parent's `group`", "must be 'ours'"):
+            self.assertIn(frag, problems)
+
+    def test_published_parent_gives_split_parts(self):
+        parent = dict(self.PARENT, points_basis="published")
+        old = {"name": "C", "criteria": [parent]}
+        new = {"name": "C", "criteria": [
+            self.part("A", "4.1", 20, points_basis="split"),
+            self.part("B", "4.2", 20, points_basis="split")]}
+        self.assertEqual(dc.non_mapping_changes(old, new), [])
+
+    def test_only_whole_document_criteria_may_be_split(self):
+        parent = dict(self.PARENT, section="4")
+        old = {"name": "C", "criteria": [parent]}
+        new = {"name": "C", "criteria": [self.part("A", "4.1", 20),
+                                         self.part("B", "4.2", 20)]}
+        self.assertTrue(any("only a whole-document criterion" in p
+                            for p in dc.non_mapping_changes(old, new)))
+
+    def test_a_trace_mark_carries_to_every_part(self):
+        parent = dict(self.PARENT, trace="unverified")
+        old = {"name": "C", "criteria": [parent]}
+        new = {"name": "C", "criteria": [self.part("A", "4.1", 20),
+                                         self.part("B", "4.2", 20, trace="unverified")]}
+        problems = dc.non_mapping_changes(old, new)
+        self.assertEqual(len([p for p in problems if "trace: unverified" in p]), 1)
+
+    def test_an_unrelated_new_criterion_is_still_refused(self):
+        old = {"name": "C", "criteria": [self.PARENT]}
+        new = {"name": "C", "criteria": [self.PARENT,
+                                         dict(self.part("New", "4.1", 5), parent=None)]}
+        self.assertIn("criterion 'New' was added", dc.non_mapping_changes(old, new))
+
+    def test_revise_prompt_explains_the_split(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(revise.split())
+        self.assertIn("may replace it with two or more parts", flat)
+        self.assertIn("must sum to the parent's `max`", flat)
+
+
 if __name__ == "__main__":
     unittest.main()

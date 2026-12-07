@@ -143,7 +143,9 @@ measured on a 318-token prompt and does not survive at real section sizes.
   back. `--dry-run` catches it: the parsed-section list comes back nearly empty.
 - Section text is capped per criterion (`max_section_chars`, default 14000). `section: "*"`
   on a long proposal therefore shows the models only the opening pages — `--dry-run` flags
-  this as `⚠ TRUNCATED`. Prefer real sections over `"*"` whenever the document is long.
+  this as `⚠ TRUNCATED`, and `run_review.sh` refuses to submit it without `--force`.
+  Prefer real sections over `"*"` whenever the document is long; `draft_config.py
+  --revise` may split a truncated `"*"` criterion into section-mapped parts.
 
 ## Lineage
 

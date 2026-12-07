@@ -159,6 +159,17 @@ attached for reference. Do not edit the base, and do not change any other field 
 override or a criterion; a reply that does will be sent back. Keep every
 `trace: unverified` line and the `unverified_drops` list as they are.
 
+A criterion with `section: "*"` that the dry run marks `⚠ TRUNCATED` is scored on
+the opening pages only. In a config's own `criteria` list (not a base criterion), you
+may replace it with two or more parts, one for each section that covers a part of
+it. Each part gets its own `name`, a `section` that exists in the draft, a `look_for`
+for what reviewers seek in that section, and `parent:` set to the name of the
+criterion it replaces. Copy the parent's `source` and `group` unchanged. Set
+`points_basis` to `split` if the parent's was `published` or `split`, and otherwise
+keep the parent's. The parts' `max` values must sum to the parent's `max`; divide
+them by how much of the criterion each section carries. List the split in your
+explanation, part by part.
+
 [paste dry-run output here]
 
 ---

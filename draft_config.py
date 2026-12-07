@@ -304,12 +304,67 @@ def _by_name(criteria):
             for i, c in enumerate(criteria or []) if isinstance(c, dict)}
 
 
+def _split_basis(parent_basis):
+    """The `points_basis` the parts of a split criterion carry: `split` when the
+    sponsor published the parent's points, otherwise the parent's own basis."""
+    return "split" if parent_basis in ("published", "split") else parent_basis
+
+
+def _split_parts(o, n):
+    """Whole-document criteria of `o` that `n` replaces with section-mapped parts.
+
+    Returns (handled_removed, handled_added, problems). A part names the criterion
+    it replaces in `parent`, maps to a real section, and keeps the parent's
+    `source`, `group` and trace mark; the parts' points sum to the parent's. The
+    quote is the parent's, already traced, so the split needs no new trace check;
+    whether each part covers the right sub-element is for a person to read."""
+    removed = [name for name in o if name not in n]
+    added = [name for name in n if name not in o]
+    done_r, done_a, problems = set(), set(), []
+    for r in removed:
+        parent = o[r]
+        parts = [a for a in added if str(n[a].get("parent")) == r]
+        if not parts:
+            continue
+        where = f"split of {r!r}"
+        if str(parent.get("section")) != "*":
+            problems.append(f"{where}: only a whole-document criterion "
+                            "(`section: \"*\"`) may be split")
+        if len(parts) < 2:
+            problems.append(f"{where}: give at least two parts, or keep the criterion")
+        basis = _split_basis(parent.get("points_basis"))
+        try:
+            total = sum(n[a]["max"] for a in parts)
+        except (KeyError, TypeError):
+            total = None
+        if total != parent.get("max"):
+            problems.append(f"{where}: the parts' points sum to {total}, "
+                            f"not {parent.get('max')}")
+        for a in parts:
+            c = n[a]
+            if str(c.get("section", "*")) == "*":
+                problems.append(f"part {a!r}: map it to a section, not `\"*\"`")
+            if parent.get("source") and c.get("source") != parent["source"]:
+                problems.append(f"part {a!r}: copy the parent's `source` unchanged")
+            if c.get("group") != parent.get("group"):
+                problems.append(f"part {a!r}: keep the parent's `group`")
+            if c.get("points_basis") != basis:
+                problems.append(f"part {a!r}: `points_basis` must be {basis!r}")
+            if not c.get("look_for"):
+                problems.append(f"part {a!r}: needs a `look_for`")
+            problems += _trace_mark_removed(f"part {a!r}", parent, c)
+        done_r.add(r)
+        done_a.update(parts)
+    return done_r, done_a, problems
+
+
 def non_mapping_changes(old, new):
     """Problems for every difference between two config dicts (the file as read,
     before any merge) outside the section mapping.
 
     Allowed: MAPPING_KEYS at the top level, `section` and `group` on any criterion
-    or override, and new `criteria_override` entries that hold only those. Adding
+    or override, new `criteria_override` entries that hold only those, and a
+    whole-document criterion replaced by section-mapped parts (see _split_parts). Adding
     trace marks or entries in `unverified_drops` and `unverified_context` is ignored;
     removing them is a change."""
     out = []
@@ -323,13 +378,18 @@ def non_mapping_changes(old, new):
             continue
         if k == "criteria":
             o, n = _by_name(old.get(k)), _by_name(new.get(k))
+            split_r, split_a, split_problems = _split_parts(o, n)
+            out += split_problems
             for name in o:
+                if name in split_r:
+                    continue
                 if name not in n:
                     out.append(f"criterion {name!r} was removed")
                 else:
                     out += _fields_changed(f"criterion {name!r}", o[name], n[name],
                                            trace_check.MAPPING_KEYS)
-            out += [f"criterion {name!r} was added" for name in n if name not in o]
+            out += [f"criterion {name!r} was added" for name in n
+                    if name not in o and name not in split_a]
         elif k == "criteria_override":
             o, n = old.get(k) or {}, new.get(k) or {}
             for oid in list(o) + [i for i in n if i not in o]:
@@ -361,8 +421,10 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
              "`heading_patterns`, `heading_patterns_replace`, `stop_marker`, "
              "`max_section_chars` and `num_ctx`, plus `criteria_override` entries "
              "that hold only `section` and `group`. Keep every criterion, point "
-             "value and look_for as it is. Keep every `trace: unverified` line "
-             "and the `unverified_drops` list as they are.")
+             "value and look_for as it is, with one exception: a criterion with "
+             "`section: \"*\"` that the dry run marks `⚠ TRUNCATED` may be "
+             "replaced by parts, as the instructions above describe. Keep every "
+             "`trace: unverified` line and the `unverified_drops` list as they are.")
     return text + "\n\n" + attach("writing-configs.md", schema_text)
 
 

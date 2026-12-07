@@ -163,5 +163,30 @@ class TestSubmitGates(unittest.TestCase):
         self.assertTrue(self.marker.exists())
 
 
+    def truncated_cfg(self):
+        return (CFG.replace('section: "9"', 'section: "1"')
+                .replace("trace: unverified", "x: 1")
+                .replace("criteria:\n", "max_section_chars: 10\ncriteria:\n"))
+
+    def test_truncated_refused_without_force(self):
+        r = self.submit(self.truncated_cfg())
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("criteria are truncated", r.stderr)
+        self.assertFalse(self.marker.exists())
+
+    def test_truncated_submits_with_force(self):
+        r = self.submit(self.truncated_cfg(), "--force")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Submitting anyway (--force)", r.stdout)
+        self.assertTrue(self.marker.exists())
+
+    def test_untruncated_clean_config_submits(self):
+        cfg = (CFG.replace('section: "9"', 'section: "1"')
+               .replace("trace: unverified", "x: 1"))
+        r = self.submit(cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(self.marker.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
