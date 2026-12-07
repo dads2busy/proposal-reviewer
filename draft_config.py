@@ -39,6 +39,7 @@ try:
 except ImportError:
     sys.exit("Missing dependency: pyyaml.  Install with:  pip install pyyaml")
 
+import config_loader
 import providers
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
@@ -158,6 +159,28 @@ def split_reply(reply):
     raise DraftError("The reply has no ```yaml block.")
 
 
+POINTS_BASES = ("published", "split", "ours")
+
+
+def merged_from_text(text):
+    """Parse config YAML and, if it has `extends`, merge it onto its base.
+
+    Raises yaml.YAMLError or config_loader.ConfigError."""
+    cfg = yaml.safe_load(text)
+    ext = cfg.get("extends") if isinstance(cfg, dict) else None
+    if not ext:
+        return cfg
+    base_path = config_loader.CONFIGS_DIR / ext
+    if not base_path.is_file():
+        raise config_loader.ConfigError(
+            f"base config not found: {base_path} (extends: {ext})")
+    base = config_loader.load_raw(base_path)
+    if base.get("extends"):
+        raise config_loader.ConfigError(
+            f"base config {ext} has its own extends; only one level is supported")
+    return config_loader.merge_configs(base, cfg)
+
+
 def _walk_keys(node):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -173,6 +196,17 @@ def check_config(cfg):
 
     Errors make the config unusable, or break a project rule, and trigger a retry.
     Warnings are for a person to look at."""
+    return _check(cfg, base=False)
+
+
+def check_base(cfg):
+    """(errors, warnings) for a base config: like check_config, but `criteria` may
+    be absent or empty, every criterion needs a unique `id`, and `extends` is not
+    allowed."""
+    return _check(cfg, base=True)
+
+
+def _check(cfg, base):
     errors, warnings = [], []
     if not isinstance(cfg, dict):
         return ["The YAML is not a mapping of keys to values."], []
@@ -185,15 +219,35 @@ def check_config(cfg):
     if not isinstance(models, list) or len(models) != 2:
         errors.append("`models` must list exactly two models.")
 
+    if base and cfg.get("extends"):
+        errors.append("A base config cannot use `extends`.")
+
     crits = cfg.get("criteria")
-    if not isinstance(crits, list) or not crits:
+    if base and not crits:
+        crits = []
+    elif not isinstance(crits, list) or not crits:
         errors.append("`criteria` is missing or empty.")
         crits = []
+    names, ids = set(), set()
     for i, c in enumerate(crits, 1):
         if not isinstance(c, dict):
             errors.append(f"Criterion {i} is not a mapping.")
             continue
         label = c.get("name") or f"criterion {i}"
+        if c.get("name"):
+            if c["name"] in names:
+                errors.append(f"Duplicate criterion name {c['name']!r}.")
+            names.add(c["name"])
+        if base:
+            if c.get("id") in (None, ""):
+                errors.append(f"{label}: missing `id`.")
+            elif c["id"] in ids:
+                errors.append(f"Duplicate criterion id {c['id']!r}.")
+            ids.add(c.get("id"))
+        basis = c.get("points_basis")
+        if basis is not None and basis not in POINTS_BASES:
+            errors.append(f"{label}: `points_basis` must be one of "
+                          f"{', '.join(POINTS_BASES)}, not {basis!r}.")
         for key in ("section", "name", "max", "look_for"):
             if c.get(key) in (None, ""):
                 errors.append(f"{label}: missing `{key}`.")
@@ -270,8 +324,8 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None):
         reply = chat_fn(model, SYSTEM, prompt, timeout=CALL_TIMEOUT, num_ctx=num_ctx)
         try:
             text, notes = split_reply(reply)
-            cfg = yaml.safe_load(text)
-        except (DraftError, yaml.YAMLError) as e:
+            cfg = merged_from_text(text)
+        except (DraftError, yaml.YAMLError, config_loader.ConfigError) as e:
             errors, warnings = [str(e)], []
         else:
             errors, warnings = check_config(cfg)
@@ -412,9 +466,9 @@ def main():
     if revising:
         config_text = out.read_text()
         try:
-            cfg = yaml.safe_load(config_text)
-        except yaml.YAMLError as e:
-            sys.exit(f"{out} is not valid YAML: {e}")
+            cfg = merged_from_text(config_text)
+        except (yaml.YAMLError, config_loader.ConfigError) as e:
+            sys.exit(f"{out} is not a valid config: {e}")
         errors, _ = check_config(cfg)
         if errors:
             sys.exit(f"{out} has problems to fix by hand first:\n- " + "\n- ".join(errors))
@@ -466,7 +520,7 @@ def main():
         print(f"  check: {w}", file=sys.stderr)
 
     if proposal:
-        report, _ = run_dry_run(yaml.safe_load(text), proposal)
+        report, _ = run_dry_run(merged_from_text(text), proposal)
         print(f"\nDry run against {proposal.name}:\n\n{report}")
         print("If any criterion shows `NO` or an implausible word count, run:\n"
               f"  python draft_config.py --revise {shlex.quote(str(out))} "

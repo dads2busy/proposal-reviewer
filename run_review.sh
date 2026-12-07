@@ -97,12 +97,9 @@ fi
 if [ "$mode" != ollama ]; then
     # Without a `uva` provider in the config, "uva:Kimi K2.5" would be taken for
     # the name of an Ollama model, and the run would fail with a misleading error.
-    python3 - "$config" <<'PYEOF2' || die "This config does not declare the UVA provider. Copy the
-       providers: block from configs/uva-kimi-example.yaml into it, or use --ollama."
-import sys, yaml
-cfg = yaml.safe_load(open(sys.argv[1])) or {}
-sys.exit(0 if "uva" in (cfg.get("providers") or {}) else 1)
-PYEOF2
+    python3 "$REPO/config_loader.py" --has-provider uva "$config" \
+        || die "This config does not declare the UVA provider (directly or in its base).
+       Copy the providers: block from configs/uva-kimi-example.yaml into it, or use --ollama."
 fi
 
 step "Dry run: does every criterion find its section?"
@@ -115,6 +112,21 @@ if printf '%s\n' "$report" | grep -Eq '^ *[^ ]+ +NO +'; then
     else
         die "Some criteria found no section (\`NO\` above) and would score 0. Fix the
        config (see \"Creating a config\" in README.md), or pass --force."
+    fi
+fi
+
+# Exit 1 means some criteria are unverified (names on stdout); 2 means an error.
+rc=0; unverified=$(python3 "$REPO/config_loader.py" --unverified "$config") || rc=$?
+if [ "$rc" -eq 2 ]; then
+    die "Could not read the config (see above)."
+fi
+if [ -n "$unverified" ]; then
+    printf '    Unverified: %s\n' "$unverified"
+    if [ "$force" = 1 ]; then
+        echo "    These criteria failed the trace check (trace: unverified). Submitting anyway (--force)."
+    else
+        die "These criteria failed the trace check (marked \`trace: unverified\`). Fix them,
+       remove the mark, or pass --force."
     fi
 fi
 

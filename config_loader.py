@@ -5,6 +5,7 @@ base supplies shared rubric pieces; the child adds or overrides. This module onl
 merges YAML and knows nothing about any sponsor.
 """
 import copy
+import sys
 from pathlib import Path
 
 import yaml
@@ -100,3 +101,37 @@ def merge_configs(base, child):
     for k in MERGE_KEYS:
         out.pop(k, None)
     return out
+
+
+def unverified_criteria(cfg):
+    """Names of criteria marked `trace: unverified`."""
+    return [c.get("name") or c.get("id") or "(unnamed)"
+            for c in cfg.get("criteria") or []
+            if isinstance(c, dict) and c.get("trace") == "unverified"]
+
+
+def main(argv):
+    """Shell entry point for run_review.sh.
+
+    --has-provider NAME CONFIG: exit 0 if the merged config declares it, else 1.
+    --unverified CONFIG: print unverified criterion names, one per line; exit 1
+    if there are any, else 0. A ConfigError prints to stderr and exits 2."""
+    usage = "usage: config_loader.py --has-provider NAME CONFIG | --unverified CONFIG"
+    try:
+        if len(argv) == 4 and argv[1] == "--has-provider":
+            cfg = load_config(argv[3])
+            return 0 if argv[2] in (cfg.get("providers") or {}) else 1
+        if len(argv) == 3 and argv[1] == "--unverified":
+            names = unverified_criteria(load_config(argv[2]))
+            for n in names:
+                print(n)
+            return 1 if names else 0
+    except (ConfigError, OSError, yaml.YAMLError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    print(usage, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

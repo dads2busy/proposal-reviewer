@@ -1,11 +1,14 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import yaml
 
+import config_loader as cl
 import draft_config as dc
 
 GOOD = """\
@@ -225,3 +228,82 @@ class TestProviderCfg(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMergedChecks(unittest.TestCase):
+    def test_duplicate_criterion_names_is_error(self):
+        cfg = good()
+        cfg["criteria"][1]["name"] = "Aims"
+        errors, _ = dc.check_config(cfg)
+        self.assertTrue(any("duplicate" in e.lower() and "Aims" in e for e in errors))
+
+    def test_bad_points_basis_is_error(self):
+        cfg = good()
+        cfg["criteria"][0]["points_basis"] = "guess"
+        errors, _ = dc.check_config(cfg)
+        self.assertTrue(any("points_basis" in e for e in errors))
+
+    def test_good_points_basis_passes(self):
+        for basis in ("published", "split", "ours"):
+            cfg = good()
+            cfg["criteria"][0]["points_basis"] = basis
+            self.assertEqual(dc.check_config(cfg), ([], []), basis)
+
+    def test_check_base_allows_no_criteria(self):
+        base = {"name": "Base", "models": ["a", "b"]}
+        self.assertEqual(dc.check_base(base), ([], []))
+
+    def test_check_base_needs_ids(self):
+        base = {"name": "Base", "models": ["a", "b"], "criteria": [
+            {"section": "1", "name": "A", "max": 3, "look_for": "x"}]}
+        errors, _ = dc.check_base(base)
+        self.assertTrue(any("`id`" in e for e in errors))
+
+    def test_check_base_ids_unique(self):
+        c = {"id": "a", "section": "1", "name": "A", "max": 3, "look_for": "x"}
+        d = dict(c, name="B")
+        errors, _ = dc.check_base({"models": ["a", "b"], "criteria": [c, d]})
+        self.assertTrue(any("duplicate" in e.lower() and "'a'" in e for e in errors))
+
+    def test_check_base_rejects_extends(self):
+        errors, _ = dc.check_base({"models": ["a", "b"], "extends": "x.yaml"})
+        self.assertTrue(any("extends" in e for e in errors))
+
+    def test_ask_for_config_checks_merged(self):
+        base = ('name: Base\nmodels: ["a", "b"]\ncriteria:\n'
+                '  - {id: a, section: "1", name: A, max: 5, look_for: la}\n')
+        child = 'name: Child\nextends: base.yaml\n'
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "base.yaml").write_text(base)
+            calls = []
+
+            def chat(model, system, user, timeout=None, num_ctx=None):
+                calls.append(user)
+                return f"```yaml\n{child}```"
+
+            with mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
+                text, _, _ = dc.ask_for_config(chat, "m", "PROMPT")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("extends", text)
+
+    def test_ask_for_config_retries_on_config_error(self):
+        replies = ['```yaml\nname: C\nextends: missing.yaml\n```',
+                   f"```yaml\n{GOOD}```"]
+        prompts = []
+
+        def chat(model, system, user, timeout=None, num_ctx=None):
+            prompts.append(user)
+            return replies.pop(0)
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
+            dc.ask_for_config(chat, "m", "PROMPT")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("base config not found", prompts[1])
+
+    def test_unverified_criteria_lists_names(self):
+        cfg = {"criteria": [{"name": "A", "trace": "unverified"},
+                            {"name": "B"}, {"name": "C", "trace": "ok"},
+                            {"name": "D", "trace": "unverified"}]}
+        self.assertEqual(cl.unverified_criteria(cfg), ["A", "D"])
+        self.assertEqual(cl.unverified_criteria({}), [])
