@@ -12,13 +12,16 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 ## Schema
 
 - `extends` (optional): path under `configs/` of a base config, for example
-  `agencies/nih.yaml`. The base supplies shared criteria, keywords and context; this file
+  `agencies/nih-research.yaml`. The base supplies shared criteria, keywords and context; this file
   adds to or overrides it. One level only: a base may not itself extend. Merge rules:
   scalars and mappings in this file replace the base's; `rfa_context` is the base's text,
   a blank line, then this file's; `keywords`, `heading_patterns` and `required_elements`
   are the base's list followed by this file's; `criteria` is the base's criteria minus
   `criteria_drop`, with `criteria_override` applied, followed by this file's own.
-  A config without `extends` loads as written.
+  A config without `extends` loads as written. A child's `total_points` and
+  `section_totals` replace the base's wholesale (mapping rule), so a child that adds or
+  drops criteria sets `total_points` to the new sum and, if it sets `section_totals`,
+  repeats every base group's entry with its total and adds any new group's.
 - `criteria_drop` (with `extends`): list of `{id, source}` or `{id, drop_reason}`
   mappings naming base criteria to leave out, with the solicitation text or the reason.
   An unknown id is an error that lists the valid ids.

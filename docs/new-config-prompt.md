@@ -47,6 +47,9 @@ Attached are:
 Write a complete config for this solicitation. Start from whichever example fits
 best and say which one you chose and why.
 
+The example configs predate rules 13 and 14, so they carry no `source` or
+`points_basis`. Every criterion you write must still carry both.
+
 Rules:
 
 1. **Take the rubric from the solicitation only.** Every criterion, `max` value and
@@ -180,12 +183,21 @@ a `name`, and it holds only what differs from the base. Rules:
 8. Add `keywords` and `required_elements` only for requirements this solicitation
    states and the base does not already cover. Do not set `models` or `providers`;
    the base supplies them.
+9. **Keep the totals right.** The base's `total_points` and `section_totals` carry
+   over, and a value you set replaces the base's wholesale. When you add, drop or
+   re-weight criteria, set `total_points` to the new sum. If you set
+   `section_totals`, repeat the entry of every base group, with its new total, and
+   add the entry for any new group.
 
 Here is the shape of a reply. The ids and text are invented:
 
 ```yaml
 extends: agencies/nsf.yaml
 name: "Example program, 2027"
+total_points: 100
+section_totals:
+  "Intellectual Merit": 60
+  "Broader Impacts": 40
 criteria_override:
   broader_impacts:
     max: 40
@@ -198,7 +210,7 @@ criteria:
   - section: "2.1"
     name: "Community partnership"
     max: 10
-    group: "Merit"
+    group: "Intellectual Merit"
     look_for: "Named partners with a role in the work plan."
     source: "Applicants must describe the community partners and the role each partner will play in the project"
     points_basis: ours
