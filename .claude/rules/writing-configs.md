@@ -51,7 +51,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     of these (`dropped: <id>`, `rfa_context: <entry>`) until a person checks them.
   - `rfa_context_sources` (on a drafted config's own `rfa_context`): a list of
     `{says, source}`, one per statement. `says` is the statement as written in
-    `rfa_context`; `source` is an 8-to-60-word verbatim quote it rests on. Together the
+    `rfa_context`; `source` is a 5-to-60-word verbatim quote it rests on (shorter
+    than a criterion's 8, since both the statement and the quote must match). Together the
     `says` entries must cover `rfa_context`. The check confirms each quote is in the
     solicitation, not that the statement stays within it; the notes list each pair
     under "Program context sources" for a person to read. The engine ignores the key.
@@ -59,6 +60,9 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   alone instead of appending them to the base's.
 - `name`: human label shown in report headers.
 - `total_points`: grand total (defaults to the sum of criterion maxes if omitted).
+  `draft_config.py` resets it to that sum, with a `check:` line, when every criterion's
+  weight is `points_basis: ours`; with published or split weights a mismatch stays a
+  warning.
 - `reviewer_role`: persona injected into the system prompt
   (e.g. "an experienced CDC peer reviewer scoring a cooperative-agreement application").
 - `models`: exactly two model refs, **different families** where the backend offers a

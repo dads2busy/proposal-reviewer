@@ -797,5 +797,55 @@ class TestUnscoredCriteriaRule(unittest.TestCase):
             self.assertIn("below that of every scored criterion", flat)
 
 
+
+class TestFixTotal(unittest.TestCase):
+    def crit(self, name, mx, basis):
+        return (f"  - {{section: '1', name: {name}, max: {mx}, look_for: x, "
+                f"points_basis: {basis}, source: q}}\n")
+
+    def test_all_ours_total_is_set_to_the_sum(self):
+        text = ("name: C\n# kept comment\ntotal_points: 100\ncriteria:\n"
+                + self.crit("A", 60, "ours") + self.crit("B", 50, "ours"))
+        new, note = dc.fix_total(text)
+        self.assertIn("total_points: 110", new)
+        self.assertIn("# kept comment", new)
+        self.assertIn("was 100", note)
+
+    def test_published_weights_leave_the_mismatch_flagged(self):
+        text = ("name: C\ntotal_points: 100\ncriteria:\n"
+                + self.crit("A", 60, "published") + self.crit("B", 50, "ours"))
+        self.assertEqual(dc.fix_total(text), (text, None))
+
+    def test_matching_or_absent_total_is_left_alone(self):
+        text = "name: C\ntotal_points: 110\ncriteria:\n" + self.crit("A", 110, "ours")
+        self.assertEqual(dc.fix_total(text), (text, None))
+        text = "name: C\ncriteria:\n" + self.crit("A", 110, "ours")
+        self.assertEqual(dc.fix_total(text), (text, None))
+
+    def test_ask_for_config_does_not_retry_for_the_total(self):
+        reply = ("```yaml\nname: C\nmodels: [a, b]\ntotal_points: 100\ncriteria:\n"
+                 + self.crit("A", 60, "ours") + self.crit("B", 50, "ours") + "```")
+        prompts = []
+        chat = scripted([reply], prompts)
+        text, _, warnings, _ = dc.ask_for_config(chat, "m", "PROMPT")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("total_points: 110", text)
+        self.assertTrue(any("total_points set to 110" in w for w in warnings))
+
+
+class TestShortContextQuote(unittest.TestCase):
+    def test_six_word_sentence_passes_for_context_only(self):
+        import trace_check as tc
+        sol = "Distinctive Features: Applications must not include preliminary data. The focus"
+        child = {"rfa_context": "Applications must not include preliminary data.",
+                 "rfa_context_sources": [
+                     {"says": "Applications must not include preliminary data.",
+                      "source": "Applications must not include preliminary data."}]}
+        self.assertEqual(tc.check_trace(child, sol).errors, [])
+        child = {"criteria": [{"name": "A", "max": 5, "points_basis": "ours",
+                               "source": "Applications must not include preliminary data."}]}
+        self.assertTrue(tc.check_trace(child, sol).errors)
+
+
 if __name__ == "__main__":
     unittest.main()

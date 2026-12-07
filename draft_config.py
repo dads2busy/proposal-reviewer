@@ -577,6 +577,43 @@ def mark_failures(text, trace):
             "were marked.\n" + body)
 
 
+def fix_total(text):
+    """`text` with `total_points` set to the sum of the merged criteria, and a
+    note saying so, or (text, None) when nothing changes.
+
+    Only when no criterion has a published or split weight: then the total is
+    arithmetic on the model's own weights. When the sponsor publishes points a
+    mismatch may be a miscopied number, so it stays a warning."""
+    try:
+        child = yaml.safe_load(text)
+        cfg = config_loader.resolve_extends(child)
+    except (yaml.YAMLError, config_loader.ConfigError):
+        return text, None
+    if not isinstance(child, dict) or not isinstance(cfg, dict):
+        return text, None
+    crits = [c for c in cfg.get("criteria") or [] if isinstance(c, dict)]
+    if not crits or any(c.get("points_basis") in ("published", "split") for c in crits):
+        return text, None
+    try:
+        total = sum(c["max"] for c in crits)
+    except (KeyError, TypeError):
+        return text, None
+    if isinstance(total, float) and total.is_integer():
+        total = int(total)
+    if "total_points" not in cfg or cfg["total_points"] == total:
+        return text, None
+    old = cfg["total_points"]
+    line = f"total_points: {total}"
+    if re.search(r"(?m)^total_points\s*:.*$", text):
+        new = re.sub(r"(?m)^total_points\s*:.*$", line, text, count=1)
+    elif re.search(r"(?m)^name\s*:.*$", text):
+        new = re.sub(r"(?m)^(name\s*:.*)$", r"\1\n" + line, text, count=1)
+    else:
+        new = text.rstrip("\n") + "\n" + line + "\n"
+    return new, (f"total_points set to {total}, the sum of the criteria (was {old}); "
+                 "every weight was chosen by the model")
+
+
 def extends_check(base):
     """A `validate` function for ask_for_config: the reply must extend `base`
     and say what this program is about in its own `rfa_context`."""
@@ -612,9 +649,10 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
     again = ("the complete extending config" if base else "the complete config")
     for attempt in range(MAX_ATTEMPTS):
         reply = chat_fn(model, SYSTEM, prompt, timeout=CALL_TIMEOUT, num_ctx=num_ctx)
-        trace = None
+        trace, total_note = None, None
         try:
             text, notes = split_reply(reply)
+            text, total_note = fix_total(text)
             child = yaml.safe_load(text)
             cfg = config_loader.resolve_extends(child)
         except (DraftError, yaml.YAMLError, config_loader.ConfigError) as e:
@@ -626,12 +664,13 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=
             if not errors and solicitation_text is not None:
                 trace = trace_check.check_trace(child, solicitation_text)
         trace_errors = trace.errors if trace else []
+        info = [total_note] if total_note else []
         if not errors:
             if not warnings and not trace_errors:
-                return text, notes, warnings, trace
+                return text, notes, warnings + info, trace
             score = len(warnings) + len(trace_errors)
             if not usable or score < usable[0]:
-                usable = (score, text, notes, warnings, trace)
+                usable = (score, text, notes, warnings + info, trace)
         problems = errors + trace_errors + warnings
         if attempt < MAX_ATTEMPTS - 1:
             print(f"  The reply has {len(problems)} problem(s); asking again "

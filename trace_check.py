@@ -21,6 +21,9 @@ import yaml
 # criteria or points (NIH), which strip_page_furniture keeps. All become `trace: unverified`.
 MAX_GAP = 3
 MIN_WORDS, MAX_WORDS = 8, 60
+# An rfa_context statement and its quote must both match, so a short complete
+# sentence ("Applications must not include preliminary data.") is safe to accept.
+MIN_CONTEXT_WORDS = 5
 BASES = ("published", "split", "ours")
 MAPPING_KEYS = {"section", "group"}
 
@@ -166,8 +169,9 @@ def check_context(child, norm, res):
             problems.append("no source quote")
         else:
             n = len(src.split())
-            if not MIN_WORDS <= n <= MAX_WORDS:
-                problems.append(f"source is {n} words; it must be {MIN_WORDS} to {MAX_WORDS}")
+            if not MIN_CONTEXT_WORDS <= n <= MAX_WORDS:
+                problems.append(f"source is {n} words; it must be "
+                                f"{MIN_CONTEXT_WORDS} to {MAX_WORDS}")
             elif not quote_found(src, norm):
                 problems.append("source quote not found in the solicitation")
         res.context_sources.append((str(says or ""), str(src or "")))
