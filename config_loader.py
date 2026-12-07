@@ -81,6 +81,15 @@ def merge_configs(base, child):
         if k in base or k in child:
             out[k] = (copy.deepcopy(base.get(k) or [])
                       + copy.deepcopy(child.get(k) or []))
+    if out.get("required_elements"):
+        # A child may repeat an attachment its base already requires.
+        seen, kept = set(), []
+        for r in out["required_elements"]:
+            key = str(r).strip().lower()
+            if key not in seen:
+                seen.add(key)
+                kept.append(r)
+        out["required_elements"] = kept
 
     crits, ids = _base_criteria(base)
     valid = ", ".join(ids)

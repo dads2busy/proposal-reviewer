@@ -117,7 +117,9 @@ Put the whole config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion with its `max`, its `section`, and the page or
   paragraph of the solicitation it came from, so I can check it;
-- a list of anything in the solicitation you were unsure how to encode.
+- a list of anything in the solicitation you were unsure how to encode;
+- a list of each funding condition or award term you left out of
+  `rfa_context`, one line each, in the solicitation's words where it is short.
 
 ---
 
@@ -255,6 +257,8 @@ Put the config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion you added or changed, with its `max`, its `section`,
   and the page or paragraph of the solicitation it came from;
-- a list of anything in the solicitation you were unsure how to encode.
+- a list of anything in the solicitation you were unsure how to encode;
+- a list of each funding condition or award term you left out of
+  `rfa_context`, one line each, in the solicitation's words where it is short.
 
 ---

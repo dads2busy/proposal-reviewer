@@ -168,5 +168,17 @@ class TestMalformedEntries(LoaderTest):
         cl.load_config(self.child("criteria_override:\n  b:\n"))
 
 
+
+class TestRequiredElementsDedup(unittest.TestCase):
+    def test_child_repeating_a_base_element_is_kept_once(self):
+        base = {"name": "B", "required_elements": ["Data Management and Sharing Plan"]}
+        child = {"name": "C", "required_elements": [
+            "data management and sharing plan", "Letters of Collaboration"]}
+        merged = cl.merge_configs(base, child)
+        self.assertEqual(merged["required_elements"],
+                         ["Data Management and Sharing Plan",
+                          "Letters of Collaboration"])
+
+
 if __name__ == "__main__":
     unittest.main()

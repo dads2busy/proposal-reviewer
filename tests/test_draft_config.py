@@ -727,8 +727,9 @@ class TestDraftPromptRules(unittest.TestCase):
             self.assertIn("Every statement must come from the solicitation", flat)
             self.assertIn("three letters or fewer", flat)
         for prompt in (draft, extend):
-            self.assertIn("Leave out funding conditions and award terms",
-                          " ".join(prompt.split()))
+            flat = " ".join(prompt.split())
+            self.assertIn("Leave out funding conditions and award terms", flat)
+            self.assertIn("each funding condition or award term you left out", flat)
         # The example must not hold a claim a model could copy as fact.
         self.assertNotIn("curriculum", extend)
 
