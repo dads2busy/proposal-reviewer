@@ -5,7 +5,7 @@ Rivanna you do not need this page. It is for drafting a config in a chat window
 instead. The steps around it are in the README under
 [Creating a config for a new proposal](../README.md#creating-a-config-for-a-new-proposal).
 
-The script reads both prompts from between the `---` lines below, so keep that layout
+The script reads all three prompts from between the `---` lines below, so keep that layout
 when editing them.
 
 Attach or paste these five files along with the prompt:
@@ -87,6 +87,16 @@ Rules:
     3,500 words), raise `max_section_chars` and `num_ctx` together as the schema
     describes.
 
+13. **Quote your source.** Every criterion carries `source`, a quote of 8 to 60
+    words copied word for word from the solicitation, from the passage that
+    states the criterion or its points. Do not paraphrase.
+14. **State where the points come from.** Every criterion carries `points_basis`:
+    `published` if its `max` appears in the quote (a `%` after the number counts),
+    `split` if the solicitation gives one figure for several criteria you made from
+    it (add `parent`, the solicitation's name for that criterion, and make the
+    parts sum to the figure, which must appear in each quote), or `ours` if the
+    solicitation gives no points and the weight is yours.
+
 Put the whole config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion with its `max`, its `section`, and the page or
@@ -119,3 +129,77 @@ numbered and the fix is `heading_patterns`. That needs the draft's actual headin
 text. In a commercial chat, share the heading lines only if they repeat the
 solicitation's outline; otherwise write the patterns yourself or move to UVA's
 service.
+
+## Prompt for a sponsor with a base config
+
+When the sponsor has a base under `configs/agencies/`, `draft_config.py` sends this
+prompt instead of the first one. The base already holds the sponsor's standing
+criteria, keywords and context, so the model writes only what this solicitation
+adds or changes. Attach the solicitation, the base config, and
+`.claude/rules/writing-configs.md`. In the prompt, `<base>` stands for the base's
+path under `configs/`, which the script fills in.
+
+---
+
+I need a YAML config for a grant-proposal compliance reviewer, for a sponsor that
+already has a base config. The base is attached. It holds criteria, keywords and
+context that apply to every solicitation from this sponsor. Write a config that
+extends it for the attached solicitation.
+
+Return only an extending config. It must start with `extends: <base>` and then give
+a `name`, and it holds only what differs from the base. Rules:
+
+1. **Never repeat a base criterion.** The base's criteria are included
+   automatically. Refer to them by `id`.
+2. **Change a base criterion** with `criteria_override`, a map from the criterion's
+   `id` to the fields that differ, for example `max` or `look_for`. Fields you do
+   not list are kept.
+3. **Omit a base criterion** that this solicitation does not score with
+   `criteria_drop`, a list of `{id, source}` entries. If no passage supports the
+   omission, use `{id, drop_reason}` and say why.
+4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
+   with the usual keys (`section`, `name`, `max`, `look_for`, `group`).
+5. **Quote your source.** Every criterion you write, and every override that changes
+   more than `section` or `group`, carries `source`: 8 to 60 words copied word for
+   word from the solicitation. Do not paraphrase.
+6. **State where the points come from.** Each of those also carries `points_basis`:
+   `published` (the `max` appears in the quote), `split` (one published figure
+   divided among several criteria; add `parent`, the solicitation's name for that
+   criterion, and make the parts sum to a figure that appears in each quote), or
+   `ours` (the solicitation gives no points and the weight is yours).
+7. **Map sections.** Use the numbers in the outline the solicitation requires. A
+   draft is not attached; the mapping will be corrected from a dry run.
+8. Add `keywords` and `required_elements` only for requirements this solicitation
+   states and the base does not already cover. Do not set `models` or `providers`;
+   the base supplies them.
+
+Here is the shape of a reply. The ids and text are invented:
+
+```yaml
+extends: agencies/nsf.yaml
+name: "Example program, 2027"
+criteria_override:
+  broader_impacts:
+    max: 40
+    source: "Broader Impacts will be weighted at forty percent of the total panel score for this program"
+    points_basis: published
+criteria_drop:
+  - id: project_management
+    drop_reason: "The solicitation scores management in a separate cost volume."
+criteria:
+  - section: "2.1"
+    name: "Community partnership"
+    max: 10
+    group: "Merit"
+    look_for: "Named partners with a role in the work plan."
+    source: "Applicants must describe the community partners and the role each partner will play in the project"
+    points_basis: ours
+```
+
+Put the config in a single ```yaml code block. After it, give me:
+
+- a table of every criterion you added or changed, with its `max`, its `section`,
+  and the page or paragraph of the solicitation it came from;
+- a list of anything in the solicitation you were unsure how to encode.
+
+---

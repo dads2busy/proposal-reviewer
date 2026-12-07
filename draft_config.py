@@ -26,6 +26,15 @@ Usage:
     # Send only part of a long PDF solicitation
     python draft_config.py SOLICITATION.pdf --pages 30-48 --out configs/new.yaml
 
+If the solicitation is from a sponsor with a base config under configs/agencies/,
+the sponsor is detected and the model writes a config that extends the base, giving
+only what this solicitation adds, changes or drops. --base NAME picks a base
+(for example nsf), and --no-base drafts a full config. Either way every criterion
+carries a verbatim `source` quote, which is checked against the solicitation text;
+a criterion that fails is marked `trace: unverified`. After a run, read the
+`check:` lines and the notes' "Trace check failures" and "Weights we chose"
+sections, plus the table of changed criteria.
+
 The model's notes (a table tracing each criterion to the solicitation, and anything
 it was unsure of) go to <out>.notes.md beside the config. Read them, and check every
 criterion and point value against the solicitation before running a review.
@@ -41,6 +50,7 @@ except ImportError:
 
 import config_loader
 import providers
+import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
                                dry_run, extract_text, parse_sections, resolve_group)
@@ -70,25 +80,49 @@ SYSTEM = ("You write YAML configuration files for a grant-proposal compliance "
           "rubric only on the solicitation.")
 
 
+# One row per sponsor with a base under configs/agencies/. `propose` is searched in
+# the first 20000 characters, `confirm` in the whole text; a base is used only when
+# exactly one row passes both. Rows are added together with their base file.
+SPONSORS = []
+PROPOSE_CHARS = 20000
+
+
+def detect_sponsor(text, sponsors=None):
+    """(base, reason): the base to extend, or None with the reason why not."""
+    sponsors = SPONSORS if sponsors is None else sponsors
+    head = text[:PROPOSE_CHARS]
+    proposed = [r for r in sponsors if re.search(r["propose"], head, re.I)]
+    if not proposed:
+        return None, "no sponsor pattern matched the start of the solicitation"
+    passed = [r for r in proposed if re.search(r["confirm"], text, re.I)]
+    if not passed:
+        names = ", ".join(r["label"] for r in proposed)
+        return None, f"{names} matched the start but was not confirmed in the text"
+    if len(passed) > 1:
+        names = ", ".join(r["label"] for r in passed)
+        return None, f"more than one sponsor matched: {names}"
+    return passed[0]["base"], f"detected {passed[0]['label']}"
+
+
 class DraftError(Exception):
     """The model's reply could not be turned into a usable config."""
 
 
 # ── prompt text ─────────────────────────────────────────────────────
 def load_prompts(doc_text):
-    """(draft_prompt, revise_prompt) from docs/new-config-prompt.md.
+    """(draft_prompt, revise_prompt, extend_prompt) from docs/new-config-prompt.md.
 
-    The doc is the one copy of the prompt, shared by people pasting it into a
+    The doc is the one copy of the prompts, shared by people pasting them into a
     chat and by this script. Each prompt sits between a pair of `---` lines."""
     parts = re.split(r"^---[ \t]*$", doc_text, flags=re.M)
-    if len(parts) != 5:
-        raise DraftError(f"{PROMPT_DOC.name} should hold two prompts, each between "
+    if len(parts) != 7:
+        raise DraftError(f"{PROMPT_DOC.name} should hold three prompts, each between "
                          f"a pair of '---' lines; found {len(parts) - 1} such lines.")
-    draft, revise = parts[1].strip(), parts[3].strip()
+    draft, revise, extend = parts[1].strip(), parts[3].strip(), parts[5].strip()
     if DRYRUN_PLACEHOLDER not in revise:
         raise DraftError(f"The follow-up prompt in {PROMPT_DOC.name} has lost its "
                          f"{DRYRUN_PLACEHOLDER!r} placeholder.")
-    return draft, revise
+    return draft, revise, extend
 
 
 def attach(name, text):
@@ -101,6 +135,33 @@ def draft_user_prompt(draft_prompt, solicitation, examples, schema_text):
     files += [attach(p.name, p.read_text()) for p in examples]
     files.append(attach("writing-configs.md", schema_text))
     return draft_prompt + "\n\nThe attached files follow.\n\n" + "\n\n".join(files)
+
+
+def extend_user_prompt(extend_prompt, solicitation, base_path, example_child,
+                       schema_text):
+    """The prompt for drafting a config that extends the base at `base_path`.
+
+    The base is attached so the model sees which criteria it already has, by id.
+    `example_child` is a path to an example extending config, or None."""
+    base_path = Path(base_path)
+    files = [attach(f"solicitation ({name})", text) for name, text in solicitation]
+    files.append(attach(f"base config ({base_rel(base_path)})", base_path.read_text()))
+    if example_child:
+        files.append(attach(Path(example_child).name,
+                            Path(example_child).read_text()))
+    files.append(attach("writing-configs.md", schema_text))
+    return (extend_prompt.replace("<base>", base_rel(base_path))
+            + "\n\nThe attached files follow.\n\n" + "\n\n".join(files))
+
+
+def base_rel(base_path):
+    """`agencies/nsf.yaml` for a path under configs/, else the file name."""
+    base_path = Path(base_path)
+    try:
+        return base_path.resolve().relative_to(
+            config_loader.CONFIGS_DIR.resolve()).as_posix()
+    except ValueError:
+        return base_path.name
 
 
 def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
@@ -300,29 +361,38 @@ def _check(cfg, base):
     return errors, warnings
 
 
-def ask_for_config(chat_fn, model, user_prompt, num_ctx=None):
+def ask_for_config(chat_fn, model, user_prompt, num_ctx=None, solicitation_text=None):
     """Call the model until it returns a config with no errors.
 
-    Returns (yaml_text, notes, warnings). Any problem in a reply, an error or a
-    warning such as points that do not add up, earns one more attempt that names
-    it. A config with only warnings is usable, so it is kept and returned if the
-    retry comes back worse."""
+    Returns (yaml_text, notes, warnings, trace). Any problem in a reply, an error,
+    a warning such as points that do not add up, or (when `solicitation_text` is
+    given) a trace failure, earns one more attempt that names it. A config with only
+    warnings or trace failures is usable, so the best such reply is kept and
+    returned if the retry comes back worse. Criteria that still fail the trace check
+    are marked `trace: unverified` in the returned text. `trace` is a TraceResult,
+    or None when no solicitation text was given."""
     prompt, usable = user_prompt, None
     for attempt in range(MAX_ATTEMPTS):
         reply = chat_fn(model, SYSTEM, prompt, timeout=CALL_TIMEOUT, num_ctx=num_ctx)
+        trace = None
         try:
             text, notes = split_reply(reply)
-            cfg = merged_from_text(text)
+            child = yaml.safe_load(text)
+            cfg = config_loader.resolve_extends(child)
         except (DraftError, yaml.YAMLError, config_loader.ConfigError) as e:
             errors, warnings = [str(e)], []
         else:
             errors, warnings = check_config(cfg)
+            if not errors and solicitation_text is not None:
+                trace = trace_check.check_trace(child, solicitation_text)
+        trace_errors = trace.errors if trace else []
         if not errors:
-            if not warnings:
-                return text, notes, warnings
-            if not usable or len(warnings) < len(usable[2]):
-                usable = (text, notes, warnings)
-        problems = errors + warnings
+            if not warnings and not trace_errors:
+                return text, notes, warnings, trace
+            score = len(warnings) + len(trace_errors)
+            if not usable or score < usable[0]:
+                usable = (score, text, notes, warnings, trace)
+        problems = errors + trace_errors + warnings
         if attempt < MAX_ATTEMPTS - 1:
             print(f"  The reply has {len(problems)} problem(s); asking again "
                   f"(attempt {attempt + 2}/{MAX_ATTEMPTS}):", file=sys.stderr)
@@ -334,7 +404,13 @@ def ask_for_config(chat_fn, model, user_prompt, num_ctx=None):
                         "value flagged here, keep it and say why in your notes. Return "
                         "the complete config again in a single ```yaml block.")
     if usable:
-        return usable
+        _, text, notes, warnings, trace = usable
+        if trace and (trace.unverified or trace.unverified_overrides
+                      or trace.unverified_drops):
+            text = trace_check.mark_unverified(
+                text, trace.unverified, trace.unverified_overrides,
+                trace.unverified_drops)
+        return text, notes, warnings, trace
     raise DraftError(f"No usable config after {MAX_ATTEMPTS} attempts. "
                      f"Last problems: {'; '.join(problems)}", reply)
 
@@ -383,10 +459,17 @@ def local_num_ctx(prompt):
     return -(-need // 8192) * 8192
 
 
-def write_outputs(out, text, notes, model):
+def write_outputs(out, text, notes, model, trace=None):
     out.write_text(text)
     notes_path = out.with_name(out.stem + ".notes.md")
-    notes_path.write_text(f"# Notes from {model} on {out.name}\n\n{notes or '(none)'}\n")
+    body = f"# Notes from {model} on {out.name}\n\n{notes or '(none)'}\n"
+    if trace and trace.errors:
+        body += ("\n## Trace check failures\n\n"
+                 + "\n".join(f"- {e}" for e in trace.errors) + "\n")
+    if trace and trace.ours:
+        body += ("\n## Weights we chose\n\n"
+                 + "\n".join(f"- {n}" for n in trace.ours) + "\n")
+    notes_path.write_text(body)
     return notes_path
 
 
@@ -409,6 +492,12 @@ def main():
                     help=f"Model to use (default: {DEFAULT_MODEL!r})")
     ap.add_argument("--force", action="store_true",
                     help="Overwrite an existing --out config")
+    grp = ap.add_mutually_exclusive_group()
+    grp.add_argument("--base", metavar="NAME",
+                     help="Extend configs/agencies/NAME.yaml instead of detecting "
+                          "the sponsor (e.g. nsf)")
+    grp.add_argument("--no-base", action="store_true",
+                     help="Draft a full config without a sponsor base")
     args = ap.parse_args()
 
     revising = bool(args.revise)
@@ -436,7 +525,7 @@ def main():
         sys.exit(f"{proposal} does not exist.")
 
     try:
-        draft_prompt, revise_prompt = load_prompts(PROMPT_DOC.read_text())
+        draft_prompt, revise_prompt, extend_prompt = load_prompts(PROMPT_DOC.read_text())
     except DraftError as e:
         sys.exit(str(e))
     schema = SCHEMA_DOC.read_text()
@@ -451,6 +540,7 @@ def main():
     except ProviderError as e:
         sys.exit(str(e))
 
+    solicitation_text = None
     if revising:
         config_text = out.read_text()
         try:
@@ -480,15 +570,34 @@ def main():
                      f"{MAX_SOLICITATION_CHARS:,} limit. Send only the parts that "
                      f"describe the program, the required outline and the evaluation "
                      f"criteria (--pages FIRST-LAST for a single PDF).")
-        prompt = draft_user_prompt(draft_prompt, sol_texts, EXAMPLES, schema)
+        solicitation_text = "\n\n".join(t for _, t in sol_texts)
+        base = None
+        if args.no_base:
+            reason = "--no-base"
+        elif args.base:
+            base = f"agencies/{args.base.removesuffix('.yaml')}.yaml"
+            if not (config_loader.CONFIGS_DIR / base).is_file():
+                sys.exit(f"No base config {config_loader.CONFIGS_DIR / base}.")
+            reason = "--base"
+        else:
+            base, reason = detect_sponsor(solicitation_text)
+        if base:
+            print(f"Base: {base} ({reason})", file=sys.stderr)
+            prompt = extend_user_prompt(extend_prompt, sol_texts,
+                                        config_loader.CONFIGS_DIR / base,
+                                        None, schema)
+        else:
+            print(f"No base: {reason}; drafting a full config.", file=sys.stderr)
+            prompt = draft_user_prompt(draft_prompt, sol_texts, EXAMPLES, schema)
         what = (f"Drafting {out.name} from {', '.join(s.name for s in sols)} "
                 f"({size:,} characters)")
 
     print(f"{what} with {args.model}. This usually takes a few minutes ...",
           file=sys.stderr)
     try:
-        text, notes, warnings = ask_for_config(
-            chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None)
+        text, notes, warnings, trace = ask_for_config(
+            chat_fn, bare, prompt, num_ctx=local_num_ctx(prompt) if local else None,
+            solicitation_text=solicitation_text)
     except ProviderError as e:
         sys.exit(str(e))
     except DraftError as e:
@@ -502,10 +611,12 @@ def main():
         backup = out.with_name(out.name + ".bak")
         shutil.copyfile(out, backup)
         print(f"Kept the previous version as {backup.name}", file=sys.stderr)
-    notes_path = write_outputs(out, text, notes, args.model)
+    notes_path = write_outputs(out, text, notes, args.model, trace)
     print(f"Wrote {out} and {notes_path.name}", file=sys.stderr)
-    for w in warnings:
+    for w in warnings + (trace.errors if trace else []):
         print(f"  check: {w}", file=sys.stderr)
+    for name in (trace.ours if trace else []):
+        print(f"  check: weight chosen by the model: {name}", file=sys.stderr)
 
     if proposal:
         report, _ = run_dry_run(merged_from_text(text), proposal)

@@ -167,7 +167,20 @@ Ollama model instead.
    only the pages with the program description, the required outline and the
    evaluation criteria, for example `--pages 30-48`. When the model's points do not
    add up, the script asks it once more, naming the problem.
-2. Check the rubric by hand. The model's notes are in
+
+   The script looks for the sponsor in the solicitation and prints `Base: ...` or
+   `No base: ...`. When a base exists under `configs/agencies/`, the model writes a
+   config that starts with `extends:` and lists only what this solicitation adds,
+   changes or drops, so you read the differences and not the whole rubric. Pass
+   `--base NAME` (for example `--base nsf`) to choose a base yourself, or
+   `--no-base` to draft a full config. Each criterion the model writes carries a
+   `source` quote that the script looks up in the solicitation text. A criterion
+   whose quote is not found, or whose points do not appear in it, is marked
+   `trace: unverified` and `run_review.sh` will not submit the config until you
+   have checked it.
+2. Check the rubric by hand. With a base, read only the `check:` lines and the notes'
+   table of changed criteria, "Trace check failures" and "Weights we chose" (the
+   weights the model picked because the solicitation gave no points). The model's notes are in
    `configs/<short-name>.notes.md`, with a table tracing each criterion and point
    value to the solicitation. Compare them against the solicitation itself. Models
    sometimes miscopy a point value or add a criterion the solicitation does not

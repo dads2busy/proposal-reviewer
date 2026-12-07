@@ -181,3 +181,11 @@ criteria:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMarkIndentlessList(unittest.TestCase):
+    def test_marks_criteria_in_an_unindented_list(self):
+        import trace_check as tc
+        text = "criteria:\n- name: A\n  max: 3\n- name: B\n  max: 4\n"
+        out = tc.mark_unverified(text, ["B"])
+        self.assertEqual(yaml.safe_load(out)["criteria"][1]["trace"], "unverified")

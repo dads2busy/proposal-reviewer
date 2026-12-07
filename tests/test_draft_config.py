@@ -37,18 +37,25 @@ def good():
 
 
 class TestPrompts(unittest.TestCase):
-    def test_doc_holds_both_prompts(self):
-        draft, revise = dc.load_prompts(dc.PROMPT_DOC.read_text())
+    def test_doc_holds_three_prompts(self):
+        draft, revise, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
         self.assertIn("Take the rubric from the solicitation only", draft)
+        self.assertIn("`points_basis`", draft)
         self.assertIn(dc.DRYRUN_PLACEHOLDER, revise)
         self.assertNotIn("## Follow-up", draft)
+        self.assertIn("extends: <base>", extend)
+        self.assertIn("criteria_override", extend)
+        self.assertIn("criteria_drop", extend)
+        self.assertIn("Never repeat a base criterion", extend)
+        self.assertIn("agencies/nsf.yaml", extend)
+        self.assertNotIn("Follow-up", extend)
 
     def test_wrong_number_of_rules_is_an_error(self):
         with self.assertRaises(dc.DraftError):
             dc.load_prompts("intro\n---\nonly one prompt\n---\n")
 
     def test_revise_prompt_fills_in_dry_run(self):
-        _, revise = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
         text = dc.revise_user_prompt(revise, "DRYRUN-OUTPUT", "name: x",
                                      ["# 1. Intro"], "SCHEMA")
         self.assertIn("DRYRUN-OUTPUT", text)
@@ -57,7 +64,7 @@ class TestPrompts(unittest.TestCase):
         self.assertIn("SCHEMA", text)
 
     def test_draft_prompt_attaches_every_file(self):
-        draft, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        draft, _, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
         text = dc.draft_user_prompt(draft, [("nofo.pdf", "SOLICITATION TEXT"),
                                             ("appx-c.pdf", "CRITERIA TEXT")],
                                     dc.EXAMPLES, "SCHEMA")
@@ -163,7 +170,7 @@ class TestAskForConfig(unittest.TestCase):
             prompts.append(user)
             return replies.pop(0)
 
-        text, notes, warnings = dc.ask_for_config(chat, "m", "PROMPT")
+        text, notes, warnings, _ = dc.ask_for_config(chat, "m", "PROMPT")
         self.assertEqual(yaml.safe_load(text)["name"], "Test opportunity")
         self.assertEqual(notes, "notes here")
         self.assertEqual(len(prompts), 2)
@@ -178,7 +185,7 @@ class TestAskForConfig(unittest.TestCase):
             prompts.append(user)
             return replies.pop(0)
 
-        text, _, warnings = dc.ask_for_config(chat, "m", "PROMPT")
+        text, _, warnings, _ = dc.ask_for_config(chat, "m", "PROMPT")
         self.assertEqual(warnings, [])
         self.assertIn("sum to 30", prompts[1])
         self.assertEqual(yaml.safe_load(text)["section_totals"]["Approach"], 30)
@@ -190,7 +197,7 @@ class TestAskForConfig(unittest.TestCase):
         def chat(model, system, user, timeout=None, num_ctx=None):
             return replies.pop(0)
 
-        text, _, warnings = dc.ask_for_config(chat, "m", "PROMPT")
+        text, _, warnings, _ = dc.ask_for_config(chat, "m", "PROMPT")
         self.assertEqual(yaml.safe_load(text)["section_totals"]["Approach"], 25)
         self.assertTrue(any("sum to 30" in w for w in warnings))
 
@@ -278,7 +285,7 @@ class TestMergedChecks(unittest.TestCase):
                 return f"```yaml\n{child}```"
 
             with mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
-                text, _, _ = dc.ask_for_config(chat, "m", "PROMPT")
+                text, _, _, _ = dc.ask_for_config(chat, "m", "PROMPT")
         self.assertEqual(len(calls), 1)
         self.assertIn("extends", text)
 
@@ -307,3 +314,147 @@ class TestMergedChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SOL = ("Reviewers score the Approach criterion out of 30 points, judging whether "
+       "the aims are clear and the plan is feasible and coherent. "
+       "Applicants must describe the community partners and the role each will play.")
+GOOD_SRC = ("Reviewers score the Approach criterion out of 30 points, judging "
+            "whether the aims are clear and the plan is feasible")
+BAD_SRC = ("The panel will rank every submission by the number of prior awards "
+           "the principal investigator has held at any institution")
+
+
+def sourced(src, basis="published"):
+    cfg = yaml.safe_load(GOOD)
+    cfg["criteria"] = [{"section": "1.1", "name": "Approach", "max": 30,
+                        "look_for": "Clear aims.", "group": "Approach",
+                        "source": src, "points_basis": basis}]
+    return "```yaml\n" + yaml.safe_dump(cfg) + "```"
+
+
+def scripted(replies, prompts=None):
+    replies = list(replies)
+
+    def chat(model, system, user, timeout=None, num_ctx=None):
+        if prompts is not None:
+            prompts.append(user)
+        return replies.pop(0)
+    return chat
+
+
+class TestDetectSponsor(unittest.TestCase):
+    TABLE = [
+        {"base": "agencies/nsf.yaml", "propose": r"national science foundation",
+         "confirm": r"broader impacts", "label": "NSF"},
+        {"base": "agencies/nih.yaml", "propose": r"national institutes of health",
+         "confirm": r"significance.{0,40}innovation", "label": "NIH"},
+    ]
+
+    def test_detect_one_match(self):
+        text = "National Science Foundation program.\n" + "x " * 50 + "Broader Impacts."
+        base, reason = dc.detect_sponsor(text, self.TABLE)
+        self.assertEqual(base, "agencies/nsf.yaml")
+        self.assertIn("NSF", reason)
+
+    def test_detect_none(self):
+        base, reason = dc.detect_sponsor("A foundation call.", self.TABLE)
+        self.assertIsNone(base)
+        self.assertIn("no sponsor", reason)
+
+    def test_detect_propose_without_confirm_falls_back(self):
+        base, reason = dc.detect_sponsor("National Science Foundation call.",
+                                         self.TABLE)
+        self.assertIsNone(base)
+        self.assertIn("NSF", reason)
+        self.assertNotIn("NIH", reason)
+
+    def test_detect_tie_falls_back(self):
+        text = ("National Science Foundation and National Institutes of Health. "
+                "Broader impacts. Significance and innovation.")
+        base, reason = dc.detect_sponsor(text, self.TABLE)
+        self.assertIsNone(base)
+        self.assertIn("NSF", reason)
+        self.assertIn("NIH", reason)
+
+    def test_propose_only_searches_the_start(self):
+        text = "x" * 25000 + " National Science Foundation Broader Impacts"
+        self.assertIsNone(dc.detect_sponsor(text, self.TABLE)[0])
+
+    def test_sponsors_starts_empty_list(self):
+        self.assertIsInstance(dc.SPONSORS, list)
+
+
+class TestExtendPrompt(unittest.TestCase):
+    def test_extend_prompt_attaches_base_and_schema(self):
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / "agencies" / "nsf.yaml"
+            base.parent.mkdir()
+            base.write_text("name: BASE-TEXT\n")
+            with mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
+                text = dc.extend_user_prompt(extend, [("nofo.pdf", "SOL-TEXT")],
+                                             base, None, "SCHEMA-TEXT")
+        for needle in ("SOL-TEXT", "BASE-TEXT", "SCHEMA-TEXT", "agencies/nsf.yaml",
+                       "writing-configs.md"):
+            self.assertIn(needle, text)
+        self.assertNotIn("<base>", text.split("The attached files follow.")[0]
+                         .replace("extends: <base>", ""))
+
+
+class TestTraceInAsk(unittest.TestCase):
+    def test_trace_errors_earn_a_retry(self):
+        prompts = []
+        chat = scripted([sourced(BAD_SRC), sourced(GOOD_SRC)], prompts)
+        text, _, warnings, trace = dc.ask_for_config(
+            chat, "m", "PROMPT", solicitation_text=SOL)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("source quote not found", prompts[1])
+        self.assertEqual(trace.errors, [])
+        self.assertNotIn("unverified", text)
+
+    def test_unverified_marked_after_last_attempt(self):
+        chat = scripted([sourced(BAD_SRC), sourced(BAD_SRC)])
+        text, notes, warnings, trace = dc.ask_for_config(
+            chat, "m", "PROMPT", solicitation_text=SOL)
+        self.assertEqual(trace.unverified, ["Approach"])
+        self.assertEqual(yaml.safe_load(text)["criteria"][0]["trace"], "unverified")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "c.yaml"
+            np = dc.write_outputs(out, text, notes, "m", trace)
+            self.assertIn("## Trace check failures", np.read_text())
+            self.assertIn("source quote not found", np.read_text())
+
+    def test_ours_listed_in_notes(self):
+        chat = scripted([sourced(GOOD_SRC, "ours")])
+        text, notes, _, trace = dc.ask_for_config(
+            chat, "m", "PROMPT", solicitation_text=SOL)
+        self.assertEqual(trace.ours, ["Approach"])
+        with tempfile.TemporaryDirectory() as d:
+            np = dc.write_outputs(Path(d) / "c.yaml", text, notes, "m", trace)
+            body = np.read_text()
+        self.assertIn("## Weights we chose", body)
+        self.assertIn("- Approach", body)
+        self.assertNotIn("## Trace check failures", body)
+
+    def test_no_solicitation_text_skips_trace(self):
+        chat = scripted([f"```yaml\n{GOOD}```"])
+        _, _, _, trace = dc.ask_for_config(chat, "m", "PROMPT")
+        self.assertIsNone(trace)
+
+    def test_unknown_base_id_earns_retry(self):
+        base = ('name: Base\nmodels: ["a", "b"]\ncriteria:\n'
+                '  - {id: aims, section: "1", name: A, max: 5, look_for: la}\n')
+        bad = ('name: C\nextends: agencies/b.yaml\ncriteria_override:\n'
+               '  nope: {max: 9}\n')
+        good = 'name: C\nextends: agencies/b.yaml\n'
+        prompts = []
+        chat = scripted([f"```yaml\n{bad}```", f"```yaml\n{good}```"], prompts)
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "agencies").mkdir()
+            (Path(d) / "agencies" / "b.yaml").write_text(base)
+            with mock.patch.object(cl, "CONFIGS_DIR", Path(d)):
+                text, _, _, _ = dc.ask_for_config(chat, "m", "PROMPT")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("aims", prompts[1])
+        self.assertNotIn("nope", text)

@@ -214,7 +214,7 @@ def mark_unverified(yaml_text, names, overrides=(), drops=()):
     out, in_criteria = [], False
     for line in lines:
         out.append(line)
-        if re.match(r"\S", line) and not line.startswith("#"):
+        if re.match(r"\S", line) and not line.startswith(("#", "- ")):
             in_criteria = _top_key(line) == "criteria"
             continue
         m = re.match(r"^(\s*)(- )?name\s*:\s*(.*)$", line)

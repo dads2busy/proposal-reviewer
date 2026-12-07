@@ -64,6 +64,11 @@ measured on a 318-token prompt and does not survive at real section sizes.
 - `run_review.sh` / `setup_rivanna.sh`: Rivanna wrappers. `run_review.sh` checks,
   then `sbatch`es one review; it picks the partition from the mode (`standard` for
   UVA-only, `gpu` for hybrid, never `bii-gpu`, which the UVA API refuses).
+- `config_loader.py`: loads a config and resolves `extends`, merging it onto a base
+  under `configs/agencies/`. `trace_check.py` checks that each drafted criterion's
+  `source` quote appears in the solicitation, and marks the ones that fail.
+  `configs/agencies/*.yaml` hold one sponsor's standing criteria each; a person
+  reviews each base once, and `draft_config.py` detects the sponsor (`SPONSORS`).
 - `configs/*.yaml` — one per funding opportunity: criteria, point caps, section map,
   keywords, model picks. **Adding a proposal = adding a config, never editing the engine.**
 - Pipeline: extract text → parse numbered sections → (`--dry-run` stops here) → ping
