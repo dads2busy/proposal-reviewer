@@ -28,7 +28,7 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(r.unverified, ["Significance"])
 
     def test_ligature_nbsp_hyphenation_page_header(self):
-        text = "The pro-\nposal must de­scribe the ﬁnal plan.\nNSF 26-512   Page 7\nfor dissemination"
+        text = "The pro-\nposal must de­scribe the ﬁnal plan.\nNSF 26-512\nfor dissemination"
         q = "The proposal must describe the final plan for dissemination"
         self.assertTrue(tc.quote_found(q, tc.normalize(text)))
         self.assertTrue(tc.quote_found("a b", tc.normalize("a b")))
@@ -185,6 +185,46 @@ class TestMarkIndentlessList(unittest.TestCase):
         text = "criteria:\n- name: A\n  max: 3\n- name: B\n  max: 4\n"
         out = tc.mark_unverified(text, ["B"])
         self.assertEqual(yaml.safe_load(out)["criteria"][1]["trace"], "unverified")
+
+
+class FurnitureTests(unittest.TestCase):
+    HEAD = "NSF 26-512  Program Solicitation"
+
+    def _pages(self, n=3):
+        body = ["The review panel will consider the quality of the plan for",
+                "dissemination of results to the research community and the public."]
+        pages = []
+        for i in range(1, n + 1):
+            lines = [self.HEAD, f"Page {i}", "filler text number %d for this page" % i]
+            if i == 1:
+                lines.append(body[0])
+            if i == 2:
+                lines.append(body[1])
+            lines.append(f"{i} of {n}")
+            pages.append("\n".join(lines))
+        return "\f".join(pages)
+
+    def test_running_header_stripped(self):
+        text = self._pages(3)
+        q = ("The review panel will consider the quality of the plan for dissemination "
+             "of results to the research community and the public.")
+        self.assertTrue(tc.quote_found(q, tc.normalize(tc.strip_page_furniture(text))))
+        child = {"criteria": [crit(source=q, max=None, points_basis="ours")]}
+        child["criteria"][0].pop("max")
+        self.assertEqual(tc.check_trace(child, text).errors, [])
+
+    def test_furniture_needs_three_pages(self):
+        text = self._pages(2)
+        self.assertIn(self.HEAD, tc.strip_page_furniture(text))
+
+    def test_page_number_lines_removed_without_form_feed(self):
+        out = tc.strip_page_furniture("alpha beta\n7\nPage 8\n- 9 -\n10 of 40\ngamma")
+        self.assertEqual(out.split(), ["alpha", "beta", "gamma"])
+
+    def test_neither_is_a_negation(self):
+        text = "each criterion is necessary but neither, by itself, is sufficient for review"
+        q = "each criterion is necessary but by itself, is sufficient for review"
+        self.assertFalse(tc.quote_found(q, tc.normalize(text)))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,15 @@ from dataclasses import dataclass, field
 
 import yaml
 
-MAX_GAP = 6
+# Tuned 2026-12-07 on 40 correct and 40 wrong quotes from NSF, NIH, DOE SC, CDMRP, Gates,
+# Simons, Sloan and RWJF solicitations, matched through strip_page_furniture and
+# quote_found against pdftotext -layout text. Correct quotes passed 38 of 40 at gaps 0, 1,
+# 2 and 3, and wrong quotes passed 0 of 40; at gap 6, 6 wrong quotes passed (5-word
+# omissions). Gaps 0 to 3 tie on that data; 3 is the smallest that keeps the unit
+# fixtures (an inline 3-token header, a 2-token skip). Known misses: a table cell that
+# -layout interleaves with its neighbour column (Sloan), and a running header over 120
+# characters (a long Chrome print title, NSF). Both become `trace: unverified`.
+MAX_GAP = 3
 MIN_WORDS, MAX_WORDS = 8, 60
 BASES = ("published", "split", "ours")
 MAPPING_KEYS = {"section", "group"}
@@ -31,7 +39,8 @@ def _tokens(norm):
     return re.findall(r"\w+", norm)
 
 
-NEGATIONS = frozenset({"not", "no", "nor", "never", "without", "except", "unless"})
+NEGATIONS = frozenset({"not", "no", "nor", "never", "without", "except", "unless",
+                       "neither", "none", "cannot", "nobody", "nothing"})
 
 
 def quote_found(quote, norm_text, max_gap=MAX_GAP):
@@ -65,6 +74,32 @@ def quote_found(quote, norm_text, max_gap=MAX_GAP):
     return False
 
 
+_PAGE_NO = re.compile(r"^\s*(?:(?:page\s+)?\d+(?:\s+of\s+\d+)?|-\s*\d+\s*-)\s*$", re.I)
+
+
+def strip_page_furniture(text):
+    """Drop running headers, footers and bare page numbers from extracted text.
+
+    Pages are split on form feed (pdftotext emits one per page). A line under 120
+    characters that appears on 3 or more pages, compared with digits masked so that
+    "Page 7" and "Page 8" match, is page furniture. Lines that are only a page number
+    go too. Text with no form feed keeps everything but bare page-number lines."""
+    def key(ln):  # layout padding is not content; digits are masked
+        return re.sub(r"\d+", "#", re.sub(r"\s+", " ", ln.strip()))
+
+    pages = text.split("\f")
+    seen = {}
+    for pg in pages:
+        for k in {key(ln) for ln in pg.split("\n") if ln.strip() and len(key(ln)) < 120}:
+            seen[k] = seen.get(k, 0) + 1
+    out = []
+    for pg in pages:
+        keep = [ln for ln in pg.split("\n")
+                if not _PAGE_NO.match(ln) and not (len(key(ln)) < 120 and seen.get(key(ln), 0) >= 3)]
+        out.append("\n".join(keep))
+    return "\f".join(out)
+
+
 @dataclass
 class TraceResult:
     errors: list = field(default_factory=list)
@@ -85,7 +120,7 @@ def _has_number(n, text):
 
 
 def check_trace(child, solicitation_text):
-    norm = normalize(solicitation_text)
+    norm = normalize(strip_page_furniture(solicitation_text))
     res = TraceResult()
     items = [(c.get("name", "?"), c, True) for c in child.get("criteria") or []]
     for cid, fields in (child.get("criteria_override") or {}).items():
