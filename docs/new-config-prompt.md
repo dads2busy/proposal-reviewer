@@ -61,7 +61,13 @@ Rules:
    points), and explain them in a YAML comment, as
    `arpa-h-igor.yaml` does.
 2. **Leave out criteria scored from a separate document**, such as a budget or cost
-   volume, and add a comment saying which were omitted and why.
+   volume, and add a comment saying which were omitted and why. Some solicitations list criteria that receive no score of their
+   own but count toward the overall evaluation ("unscored criteria"). Keep those
+   judged from the application itself, such as personnel or environment, with a
+   small weight (`points_basis: ours`) below that of every scored criterion, and
+   quote them like any other. Leave out those judged from a separate document,
+   such as the budget, and any on the writing or presentation of the application,
+   and say in your notes which you left out.
 3. **Split broad criteria** into several narrower ones when the solicitation lists
    sub-elements, so each has a focused `look_for`. Keep each criterion's `max` summing
    to the published subtotal.
@@ -197,7 +203,13 @@ a `name`, and it holds only what differs from the base. Rules:
    solicitation says it does not apply or is scored elsewhere. A criterion that
    reviewers consider but that receives no separate score still applies; keep it.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
-   with the usual keys (`section`, `name`, `max`, `look_for`, `group`).
+   with the usual keys (`section`, `name`, `max`, `look_for`, `group`). Some solicitations list criteria that receive no score of their
+   own but count toward the overall evaluation ("unscored criteria"). Keep those
+   judged from the application itself, such as personnel or environment, with a
+   small weight (`points_basis: ours`) below that of every scored criterion, and
+   quote them like any other. Leave out those judged from a separate document,
+   such as the budget, and any on the writing or presentation of the application,
+   and say in your notes which you left out.
 5. **Quote your source.** Every criterion you write, and every override that changes
    more than `section` or `group`, carries `source`: 8 to 60 words copied word for
    word from the solicitation. Do not paraphrase.

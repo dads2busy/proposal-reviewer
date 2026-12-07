@@ -787,5 +787,15 @@ class TestRankingRule(unittest.TestCase):
                          cfg["required_elements"])
 
 
+
+class TestUnscoredCriteriaRule(unittest.TestCase):
+    def test_both_prompts_keep_unscored_criteria_judged_from_the_application(self):
+        draft, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        for prompt in (draft, extend):
+            flat = " ".join(prompt.split())
+            self.assertIn("Keep those judged from the application itself", flat)
+            self.assertIn("below that of every scored criterion", flat)
+
+
 if __name__ == "__main__":
     unittest.main()
