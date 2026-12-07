@@ -144,6 +144,15 @@ class TestSubmitGates(unittest.TestCase):
         self.assertIn("found no section", r.stderr)
         self.assertFalse(self.marker.exists())
 
+    def test_listed_section_missing_refused(self):
+        cfg = CFG.replace("trace: unverified", "x: 1").replace(
+            '{id: m, section: "9", name: Missing,',
+            '{id: m, sections: ["1", "9"], group: G, name: Missing,')
+        r = self.submit(cfg)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("found no section", r.stderr)
+        self.assertFalse(self.marker.exists())
+
     def test_no_row_submits_with_force(self):
         r = self.submit(CFG.replace("trace: unverified", "x: 1"), "--force")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

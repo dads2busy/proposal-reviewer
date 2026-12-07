@@ -213,3 +213,61 @@ class TestScoringAcrossSections(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import contextlib
+import io
+import re
+
+
+def _dry(cfg, sections, full="full", **kw):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        pr.dry_run(dict(cfg, **kw), sections, full)
+    return buf.getvalue()
+
+
+class TestDryRunListedSections(unittest.TestCase):
+    def test_dry_run_rows_per_pair(self):
+        cfg = {"criteria": [_crit(sections=["1", "9"])]}
+        out = _dry(cfg, SECTIONS)
+        rows = [l for l in out.splitlines() if "(/10)" in l]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(rows[0].rstrip().endswith("(/10) [1/2]"))
+        self.assertTrue(rows[1].rstrip().endswith("(/10) [2/2]"))
+        self.assertIsNone(re.match(r"^ *[^ ]+ +NO +", rows[0]))
+        self.assertTrue(re.match(r"^ *[^ ]+ +NO +", rows[1]))
+        self.assertNotIn("Aims", out)            # ids only, never heading text
+
+    def test_single_section_row_format_unchanged(self):
+        out = _dry({"criteria": [_crit(section="1")]}, SECTIONS)
+        row = [l for l in out.splitlines() if "(/10)" in l][0]
+        self.assertEqual(row, "       1    yes       3       13  C (/10)")
+
+    def test_dry_run_truncated_row(self):
+        cfg = {"criteria": [_crit(sections=["1", "2"])]}
+        out = _dry(cfg, SPLIT, max_section_chars=1000)
+        rows = [l for l in out.splitlines() if "(/10)" in l]
+        self.assertNotIn("TRUNCATED", rows[0])
+        self.assertTrue(rows[1].endswith("[2/2]  ⚠ TRUNCATED"), rows[1])
+
+    def test_dry_run_counts_calls(self):
+        cfg = {"criteria": [_crit(name="One", section="1"),
+                            _crit(name="Many", sections=["1", "2", "9"])]}
+        out = _dry(cfg, SPLIT)
+        n = sum(len(pr.section_batches(c, SPLIT, "full", 14000))
+                for c in cfg["criteria"])
+        self.assertEqual(n, 4)
+        self.assertIn(f"Model calls per model: {n}\n", out)
+        self.assertIn("  Many: 3 sections in 3 calls\n", out)
+        self.assertNotIn("One: ", out)
+        self.assertLess(out.index("Model calls"), out.index("Keyword coverage"))
+
+    def test_unread_accounts_for_lists(self):
+        cfg = {"criteria": [_crit(sections=["4.1", "4.2"])]}
+        out = _dry(cfg, SECTIONS)
+        unread = [l for l in out.splitlines() if l.startswith("Sections no criterion")]
+        self.assertEqual(len(unread), 1)
+        self.assertNotIn("4.1", unread[0])
+        self.assertNotIn("4.2", unread[0])
+        self.assertIn("'1'", unread[0])

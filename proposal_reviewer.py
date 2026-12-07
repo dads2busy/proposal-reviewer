@@ -783,12 +783,25 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
     note = "" if max_chars <= ctx_chars else f"  ⚠ EXCEEDS num_ctx (fits ~{ctx_chars} chars)"
     print(f"Section text cap: {max_chars} chars  |  num_ctx: {num_ctx}{note}\n")
     print(f"{'section':>8}  {'found':>5}  {'words':>6}  {'chars':>7}  criterion")
+    used = set()
+    calls, multi = 0, []
     for crit in cfg["criteria"]:
-        body, title = get_body(sections, full_text, crit.get("section"))
-        flag = "  ⚠ TRUNCATED" if len(body) > max_chars else ""
-        print(f"{str(crit.get('section')):>8}  {'yes' if body else 'NO':>5}  "
-              f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} (/{crit['max']}){flag}")
-    used = {str(c.get("section")) for c in cfg["criteria"]}
+        pairs = criterion_sections(crit)
+        for i, (sid, _w) in enumerate(pairs, 1):
+            body, _title = get_body(sections, full_text, sid)
+            flag = "  ⚠ TRUNCATED" if len(body) > max_chars else ""
+            tag = f" [{i}/{len(pairs)}]" if len(pairs) > 1 else ""
+            print(f"{sid or 'None':>8}  {'yes' if body else 'NO':>5}  "
+                  f"{len(body.split()):>6}  {len(body):>7}  {crit['name']} "
+                  f"(/{crit['max']}){tag}{flag}")
+            used.add(sid)
+        k = len(section_batches(crit, sections, full_text, max_chars))
+        calls += k
+        if len(pairs) > 1:
+            multi.append(f"  {crit['name']}: {len(pairs)} sections in {k} calls")
+    print(f"\nModel calls per model: {calls}")
+    for line in multi:
+        print(line)
     used |= {c for s in list(used) if s in sections and not sections[s]["body"]
              for c in child_ids(sections, s)}
     unread = [s for s in sorted(sections) if s not in used and sections[s]["body"].strip()]

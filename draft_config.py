@@ -54,7 +54,8 @@ import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
                                cut_at_stop_marker, dry_run, extract_text,
-                               get_body, parse_sections, resolve_group)
+                               criterion_sections, get_body, parse_sections,
+                               resolve_group)
 
 REPO = Path(__file__).resolve().parent
 PROMPT_DOC = REPO / "docs" / "new-config-prompt.md"
@@ -789,9 +790,10 @@ def fit_cap(text, proposal):
         return text, None
     full = cut_at_stop_marker(extract_text(proposal), cfg.get("stop_marker"))
     sections = parse_sections(full, cfg.get("heading_patterns"))
-    sizes = [len(get_body(sections, full, c.get("section"))[0])
-             for c in cfg.get("criteria") or []
-             if isinstance(c, dict) and str(c.get("section")) not in ("*", "all", "")]
+    sizes = [len(get_body(sections, full, sid)[0])
+             for c in cfg.get("criteria") or [] if isinstance(c, dict)
+             for sid, _w in criterion_sections(c)
+             if sid not in ("*", "all", "")]
     cap = int(cfg.get("max_section_chars", DEFAULT_MAX_SECTION_CHARS))
     need = max(sizes, default=0)
     if need <= cap:

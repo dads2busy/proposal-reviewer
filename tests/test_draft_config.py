@@ -991,6 +991,18 @@ class TestFitCap(unittest.TestCase):
         self.assertNotIn("num_ctx", loaded)  # the default 16384 holds 32000 chars
         self.assertIn("raised from 14000 to 32000", note)
 
+    def test_fit_cap_reads_listed_sections(self):
+        doc = "# 1 Aims\n" + "a" * 20000 + "\n\n# 2 Plan\n" + "b" * 9000 + "\n"
+        cfg = ("name: C\ncriteria:\n"
+               "  - {sections: [\"1\", \"2\"], group: G, name: A, max: 5, look_for: x}\n")
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "p.md"
+            p.write_text(doc)
+            text, note = dc.fit_cap(cfg, p)
+        # the largest single section (20000), not the 29000 sum
+        self.assertEqual(yaml.safe_load(text)["max_section_chars"], 20000)
+
     def test_a_small_context_is_raised_too(self):
         cfg = ("name: C\nnum_ctx: 8192\ncriteria:\n"
                "  - {section: \"1\", name: A, max: 5, look_for: x}\n")
