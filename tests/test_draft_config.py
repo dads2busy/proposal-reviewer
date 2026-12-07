@@ -684,6 +684,14 @@ class TestDraftPromptRules(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertIn("mentoring plan", hits[0])
 
+    def test_for_certain_organizations_is_conditional(self):
+        cfg = good()
+        cfg["required_elements"] = [
+            "Letters of collaboration for certain organizations in the budget"]
+        _, warnings = dc.check_config(cfg)
+        self.assertEqual(
+            len([w for w in warnings if "applies only to some proposals" in w]), 1)
+
     def test_unconditional_required_elements_pass(self):
         cfg = good()
         cfg["required_elements"] = ["Data Management Plan", "Letters of Support"]

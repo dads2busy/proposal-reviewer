@@ -76,7 +76,7 @@ DRYRUN_PLACEHOLDER = "[paste dry-run output here]"
 # they make the review tell every applicant to add them.
 _CONDITIONAL = re.compile(r"\b(if applicable|if appropriate|as appropriate|"
                           r"if needed|as needed|when applicable|where applicable|"
-                          r"optional)\b", re.I)
+                          r"optional|for certain)\b", re.I)
 
 CDC_REQUIRED = {"data management plan", "letter of support", "letters of support",
                 "organizational chart", "org chart"}
