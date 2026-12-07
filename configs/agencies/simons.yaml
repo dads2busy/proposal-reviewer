@@ -1,0 +1,67 @@
+# Simons Foundation base: the standing framing shared by the Simons Foundation's
+# Requests for Applications (RFAs). A solicitation config extends this file and adds
+# the criteria.
+#
+# THIS BASE HOLDS NO CRITERIA AND NO OUTLINE. The RFAs read state no review criteria
+# and no required proposal outline: they describe the opportunity, eligibility,
+# funding and process, and send applicants to the "How to Apply" tab and to the Simons
+# Award Manager (SAM) for the application questions. Review is described per program
+# ("Full proposals will be reviewed with input from outside reviewers" in one RFA,
+# "LOIs will be reviewed by an external review panel" in the other) and names no
+# scored factors. A base criterion or heading pattern would therefore be untraced.
+# The drafting model writes the criteria from the RFA, where the trace check verifies
+# them against its text.
+#
+# SOURCES (all retrieved 2026-12-07; simonsfoundation.org answered automated fetches,
+# but the "How to Apply" tabs, which hold the application form questions, load
+# separately and were not reached)
+# - Simons Collaborations in Ecology and Evolution - 2027 Request for Applications:
+#     https://simonsfoundation.org/funding/simons-collaborations-in-ecology-and-evolution-2027/
+#   A two-stage collaborative award: vision statement, then full proposal.
+# - Scientific Software Research Faculty Award - 2027-2028 Request for Applications:
+#     https://www.simonsfoundation.org/funding/scientific-software-research-faculty-award-2027-2028/
+#   A two-stage award: letter of intent (LOI), then an administrative full proposal.
+# - Also read for the common framing: New Ideas - 2026 Request for Applications
+#     https://www.simonsfoundation.org/funding/new-ideas-request-for-applications-2026/
+#   and Fellows-to-Faculty - 2027 Request for Applications
+#     https://www.simonsfoundation.org/funding/fellows-to-faculty-2027/
+#   No text is taken from these two.
+# The listing page https://www.simonsfoundation.org/funding-opportunities/ confirmed
+# the programs. No version number is given; each RFA carries a year in its title.
+# What the two RFAs quoted here share: "The Simons Foundation is committed to
+# advancing basic science and mathematics to benefit humankind"; each says the
+# Foundation "reserves the right to refer an application to The Simons Foundation
+# International, Ltd."; each is submitted through the Simons Award Manager (SAM); and
+# the opportunity text, eligibility, funding and process are written as separate
+# sections of the RFA, not as an application outline.
+
+name: "Simons Foundation application"
+reviewer_role: >
+  a reviewer for the Simons Foundation evaluating an application for funding in basic
+  science or mathematics against the scope and review process stated in the Request
+  for Applications
+models: ["gemma3:27b", "qwen2.5:32b"]
+
+# Declared so this config can also be run against UVA's service without editing it:
+#   --models "uva:Kimi K2.5" "uva:Kimi K2.5"
+# Declaring a provider does not select it; `models` above is still the default pair.
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+
+rfa_context: >
+  The Simons Foundation funds basic science and mathematics through Requests for
+  Applications (RFAs), each with its own scope, eligibility, funding level and
+  process. Many RFAs run in two stages, a short first submission (a letter of intent
+  or vision statement) reviewed with input from outside reviewers and then a full
+  proposal for those invited. The RFA states what the first submission must cover; the
+  Foundation states no standing review criteria, so the criteria come from the RFA
+  being reviewed against. Applications are submitted through the Simons Award Manager
+  (SAM). Judge only the text provided; forms, budgets, biographical material and
+  letters are separate and are not shown.
+
+section_groups: {}
+
+keywords: []

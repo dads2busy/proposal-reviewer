@@ -21,6 +21,8 @@ DOE_CONFIRM = "as found in 10 CFR 605.10 (d), the Office of Science Financial As
 
 CDMRP_CONFIRM = "CDMRP\n6.2.2. Peer Review Criteria"
 
+SIMONS_CONFIRM = "Simons Foundation\nRequest for Applications\nSimons Award Manager (SAM)"
+
 GATES_CONFIRM = "Grand Challenges\nRules & Guidelines\nGates Foundation"
 
 BASES = {
@@ -128,6 +130,22 @@ BASES = {
             "Visit the map of awarded grants.",
         ],
     },
+    "simons": {
+        "path": "agencies/simons.yaml",
+        "label": "Simons Foundation",
+        "detected": [
+            "Simons Collaborations in Ecology and Evolution \u2013 2027 Request for "
+            "Applications\n" + SIMONS_CONFIRM,
+            "Scientific Software Research Faculty Award \u2013 2027\u20132028 Request "
+            "for Applications\nSimons Foundation\nsubmitted via the Simon Award "
+            "Manager (SAM)",
+        ],
+        "unconfirmed": [
+            # Names the foundation and an RFA, but not the application portal.
+            "Simons Foundation\nFellows-to-Faculty \u2013 2027 Request for "
+            "Applications\nApplications are due in January.",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -149,6 +167,8 @@ OTHER_SPONSORS = [
     # A federal solicitation that mentions a foundation as a partner, in passing.
     "Program Solicitation NSF 26-501\nNational Science Foundation\nProjects may "
     "complement work funded by the Gates Foundation and Grand Challenges Canada.",
+    "Notice of Funding Opportunity PA-26-101\nNational Institutes of Health\nA Simons "
+    "Foundation request for applications funds related autism work.",
 ]
 
 
@@ -566,6 +586,34 @@ class TestGates(unittest.TestCase):
             self.assertIn(inside, body, sid)
             self.assertNotIn(outside, body, sid)
         self.assertIn("Overview text", sections["1"]["body"])
+
+
+class TestSimons(unittest.TestCase):
+    CHILD = {"criteria": [{
+        "section": "*", "group": "Merit", "name": "Scientific vision", "max": 100,
+        "look_for": "The importance and originality of the scientific vision.",
+    }]}
+
+    def test_simons_passes_check_base(self):
+        check_passes(self, "simons")
+
+    def test_simons_base_is_criteria_less(self):
+        # The RFAs state no review criteria and no application outline.
+        base = load_base("simons")
+        self.assertFalse(base.get("criteria"))
+        self.assertFalse(base.get("heading_patterns"))
+
+    def test_simons_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "simons", self.CHILD)
+
+    def test_simons_detected(self):
+        detected(self, "simons")
+
+    def test_simons_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "simons")
+
+    def test_no_other_base_claims_simons_fixtures(self):
+        no_other_base_claims(self, "simons")
 
 
 if __name__ == "__main__":

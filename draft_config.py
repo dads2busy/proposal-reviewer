@@ -126,6 +126,14 @@ SPONSORS = [
      "confirm": r"(?s)(?=.*Gates Foundation)(?=.*Grand Challenges)"
                 r"(?=.*Rules (?:&|and) Guidelines)",
      "label": "Gates Foundation"},
+    {"base": "agencies/simons.yaml",
+     # The foundation's name proposes it. Confirm needs the "Request for Applications"
+     # title and the Simons Award Manager that its RFAs name (one RFA misspells it
+     # "Simon"), so a federal solicitation that mentions a Simons Foundation program
+     # is not claimed.
+     "propose": r"Simons Foundation",
+     "confirm": r"(?s)(?=.*Requests? for Applications)(?=.*Simons? Award Manager)",
+     "label": "Simons Foundation"},
 ]
 PROPOSE_CHARS = 20000
 
