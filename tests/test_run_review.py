@@ -1,5 +1,8 @@
 """run_review.sh asks config_loader.py two questions about a config; test the same
 command line the script runs."""
+import os
+import site
+import stat
 import subprocess
 import sys
 import tempfile
@@ -80,6 +83,84 @@ class TestLoaderCli(unittest.TestCase):
             r = run(*flag, cfg)
             self.assertEqual(r.returncode, 2)
             self.assertIn("base config not found", r.stderr)
+
+
+SCRIPT = REPO / "run_review.sh"
+PROPOSAL = "# 1 Aims\nWe will study the thing in depth.\n"
+CFG = """\
+name: Gate test
+models: ["gemma3:27b", "qwen2.5:32b"]
+criteria:
+  - {id: a, section: "1", name: Aims, max: 5, look_for: la}
+  - {id: m, section: "9", name: Missing, max: 5, look_for: lm}
+  - {id: u, section: "1", name: Weak, max: 5, look_for: lu, trace: unverified}
+  - {id: v, section: "1", name: Shaky, max: 5, look_for: lv, trace: unverified}
+"""
+
+
+class TestSubmitGates(unittest.TestCase):
+    """Run run_review.sh itself with `module` and `sbatch` stubbed, in --ollama mode
+    (no UVA call), so each gate before submission can be seen to refuse or pass."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        home = self.dir / "home"
+        (home / ".local" / "bin").mkdir(parents=True)
+        ollama = home / ".local" / "bin" / "ollama"
+        ollama.write_text("#!/bin/sh\n")
+        ollama.chmod(ollama.stat().st_mode | stat.S_IXUSR)
+        lib = home / ".ollama/models/manifests/registry.ollama.ai/library"
+        for d, f in (("gemma3", "27b"), ("qwen2.5", "32b")):
+            (lib / d).mkdir(parents=True)
+            (lib / d / f).write_text("{}")
+        bindir = self.dir / "bin"
+        bindir.mkdir()
+        self.marker = self.dir / "sbatch-called"
+        sbatch = bindir / "sbatch"
+        sbatch.write_text(f"#!/bin/sh\ncat >/dev/null\ntouch '{self.marker}'\n"
+                          "echo 4242\n")
+        sbatch.chmod(sbatch.stat().st_mode | stat.S_IXUSR)
+        self.home, self.bindir = home, bindir
+        self.proposal = self.dir / "proposal.md"
+        self.proposal.write_text(PROPOSAL)
+
+    def submit(self, cfg_text, *flags):
+        cfg = self.dir / "cfg.yaml"
+        cfg.write_text(cfg_text)
+        env = dict(os.environ, HOME=str(self.home),
+                   PYTHONUSERBASE=site.getuserbase(),
+                   PATH=f"{self.bindir}:{os.environ['PATH']}")
+        cmd = ('module() { :; }; export -f module; '
+               f'bash "{SCRIPT}" "{self.proposal}" "{cfg}" --ollama '
+               '--account acct ' + " ".join(flags))
+        return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True,
+                              env=env)
+
+    def test_no_row_refused_without_force(self):
+        r = self.submit(CFG.replace("trace: unverified", "x: 1"))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("found no section", r.stderr)
+        self.assertFalse(self.marker.exists())
+
+    def test_no_row_submits_with_force(self):
+        r = self.submit(CFG.replace("trace: unverified", "x: 1"), "--force")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Submitting anyway", r.stdout)
+        self.assertTrue(self.marker.exists())
+
+    def test_unverified_refused_and_every_name_indented(self):
+        r = self.submit(CFG.replace('section: "9"', 'section: "1"'))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("trace: unverified", r.stderr)
+        self.assertIn("\n      Weak\n      Shaky\n", r.stdout)
+        self.assertFalse(self.marker.exists())
+
+    def test_unverified_submits_with_force(self):
+        r = self.submit(CFG.replace('section: "9"', 'section: "1"'), "--force")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(self.marker.exists())
 
 
 if __name__ == "__main__":

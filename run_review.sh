@@ -122,7 +122,8 @@ if [ "$rc" -eq 2 ]; then
     die "Could not read the config (see above)."
 fi
 if [ -n "$unverified" ]; then
-    printf '    Unverified: %s\n' "$unverified"
+    echo "    Unverified:"
+    printf '%s\n' "$unverified" | sed 's/^/      /'
     if [ "$force" = 1 ]; then
         echo "    These criteria failed the trace check (trace: unverified). Submitting anyway (--force)."
     else

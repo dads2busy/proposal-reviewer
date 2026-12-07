@@ -84,11 +84,12 @@ def strip_page_furniture(text):
     """Drop running headers, footers and bare page numbers from extracted text.
 
     Pages are split on form feed (pdftotext emits one per page). A line under
-    FURNITURE_MAX_CHARS characters that appears on 3 or more pages, compared with digits masked so that
-    "Page 7" and "Page 8" match, is page furniture, unless it mentions points,
-    criteria or a negation word (masking digits would merge "Criterion 1 (40 points)"
-    with "Criterion 2 (30 points)", and a removed "Do not fund duplicates." would stop
-    vetoing). Lines that are only a page number go too. Text with no form feed keeps everything but bare page-number lines."""
+    FURNITURE_MAX_CHARS characters that appears on 3 or more pages, compared with
+    digits masked so that "Page 7" and "Page 8" match, is page furniture, unless it
+    mentions points, criteria or a negation word (masking digits would merge
+    "Criterion 1 (40 points)" with "Criterion 2 (30 points)", and a removed "Do not
+    fund duplicates." would stop vetoing). Lines that are only a page number go too.
+    Text with no form feed keeps everything but bare page-number lines."""
     def key(ln):  # layout padding is not content; digits are masked
         return re.sub(r"\d+", "#", re.sub(r"\s+", " ", ln.strip()))
 
