@@ -377,6 +377,26 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
     return text + "\n\n" + attach("writing-configs.md", schema_text)
 
 
+def revise_retry_prompt(revise_prompt, reply_text, reply_report, rows, headings,
+                        schema_text):
+    """The revise prompt built around the first reply: its config and its dry
+    run take the place of the original's, so the model corrects its own reply
+    rather than starting over. The dry run names sections by id only."""
+    merged_text = None
+    try:
+        child = yaml.safe_load(reply_text)
+        if isinstance(child, dict) and child.get("extends"):
+            merged_text = yaml.safe_dump(merged_from_text(reply_text), sort_keys=False,
+                                         allow_unicode=True)
+    except (yaml.YAMLError, config_loader.ConfigError):
+        pass
+    text = revise_user_prompt(revise_prompt, reply_report, reply_text, headings,
+                              schema_text, merged_text=merged_text)
+    return (text + "\n\nThe config and the dry run above are your previous reply "
+            "and its result. The previous reply left these rows unresolved:\n"
+            + "\n".join(rows))
+
+
 _HEADING = re.compile(r"^\s*(\*\*)?(\d+(\.\d+)+[.):]?|\d+[.):]|[A-Z]{1,5}\d*[.):])\s+[A-Za-z]")
 # Headings with no number or code that a Word draft carries as a bold or underlined
 # paragraph, which pandoc writes as `**...**` or `[...]{.underline}`.
@@ -1217,15 +1237,16 @@ def main():
     if revising:
         # One more call when the revised mapping still leaves rows unresolved;
         # the reply with fewer bad rows is kept, the second on a tie.
-        rows = bad_rows(run_dry_run(merged_from_text(text), proposal)[0])
+        report1 = run_dry_run(merged_from_text(text), proposal)[0]
+        rows = bad_rows(report1)
         if rows:
             print(f"  The revised config leaves {len(rows)} row(s) unresolved; "
                   "asking once more:", file=sys.stderr)
             for r in rows:
                 print(f"    {r}", file=sys.stderr)
             try:
-                again = ask(prompt + "\n\nThe previous reply left these rows "
-                            "unresolved:\n" + "\n".join(rows))
+                again = ask(revise_retry_prompt(revise_prompt, text, report1, rows,
+                                                  heading_lines(full_text), schema))
             except (ProviderError, DraftError) as e:
                 print(f"  The second reply is unusable ({e.args[0] if e.args else e}); "
                       "keeping the first.", file=sys.stderr)

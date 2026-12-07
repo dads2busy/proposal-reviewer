@@ -1,5 +1,6 @@
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -1268,6 +1269,24 @@ class TestReviseRetry(unittest.TestCase):
         self.assertIn("Overall: section 9 NO", prompts[1])
         self.assertNotIn("unresolved", prompts[0])
         self.assertEqual(written["criteria"][1]["sections"], ["1", "2"])
+
+    def test_retry_carries_the_first_reply_and_its_dry_run(self):
+        prompts, _, _ = self.run_revise([
+            self.reply('section: "9"'), self.reply('sections: ["1", "2"]')])
+        retry = prompts[1]
+        self.assertIn('section: "9"', retry)                 # the first reply's config
+        self.assertIn("Overall (/20)", retry)                # its dry-run rows
+        first_row = [l for l in retry.splitlines() if "Overall (/20)" in l]
+        self.assertTrue(any(re.match(r"^ *9 +NO +", l) for l in first_row), first_row)
+        self.assertLess(retry.index('section: "9"'),
+                        retry.index("The previous reply left these rows unresolved:"))
+        self.assertIn("Overall: section 9 NO", retry)
+        # The original config and its dry run (section "*") are replaced.
+        self.assertNotIn('section: "*"', retry.split("=== FILE:")[0])
+        self.assertFalse([l for l in retry.splitlines()
+                          if re.match(r"^ *\* +yes +", l)])
+        self.assertEqual(retry.count("The previous reply left these rows"), 1)
+        self.assertIn("previous reply", retry)
 
     def test_no_retry_when_rows_are_clean(self):
         prompts, written, _ = self.run_revise([self.reply('section: "2"'),
