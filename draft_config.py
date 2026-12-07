@@ -330,7 +330,7 @@ def revise_user_prompt(revise_prompt, dryrun_text, config_text, headings,
              "`max_section_chars` and `num_ctx`, plus `criteria_override` entries "
              "that hold only `section` and `group`. Keep every criterion, point "
              "value and look_for as it is. Keep every `trace: unverified` line "
-             "and the `unverified_drops` list exactly as they are.")
+             "and the `unverified_drops` list as they are.")
     return text + "\n\n" + attach("writing-configs.md", schema_text)
 
 
