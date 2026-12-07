@@ -244,13 +244,15 @@ def resolve_group(crit, section_groups):
 
 # ── model call ──────────────────────────────────────────────────────
 def ask_model(model, system_prompt, crit, sect_title, body, rfa_context="",
-              max_chars=DEFAULT_MAX_SECTION_CHARS, num_ctx=None, chat_fn=None):
+              max_chars=DEFAULT_MAX_SECTION_CHARS, num_ctx=None, chat_fn=None, note=""):
     if chat_fn is None:
         chat_fn = _ollama_chat
     user = (f"CRITERION: {crit['name']}  (max {crit['max']} points)\n"
             f"WHAT REVIEWERS LOOK FOR: {crit['look_for']}\n")
     if rfa_context:
         user += f"\nRELEVANT RFA CONTEXT:\n{rfa_context}\n"
+    if note:
+        user += f"\n{note}\n"
     user += f"\nPROPOSAL SECTION — {sect_title}:\n{body[:max_chars]}"
 
     def coerce(d):
@@ -263,7 +265,110 @@ def ask_model(model, system_prompt, crit, sect_title, body, rfa_context="",
                           num_ctx=num_ctx, chat_fn=chat_fn)
     except JSONRetryError as e:
         return {"awarded": 0, "max": crit["max"], "strengths": [], "gaps": [],
-                "justification": "UNPARSED MODEL OUTPUT:\n" + e.raw}
+                "justification": "UNPARSED MODEL OUTPUT:\n" + e.raw, "unparsed": True}
+
+
+PART_NOTE = ("This criterion is assessed across several parts of the proposal; this part "
+             "is \u00a7{ids}. The other parts (\u00a7{others}) are scored separately. Judge how "
+             "well this part addresses what it should carry of the criterion, and do not "
+             "mark it down for what belongs in the others.")
+
+
+def section_batches(crit, sections, full_text, max_chars):
+    """Group a criterion's sections into model calls. Found sections are packed in
+    listed order while the joined text (each preceded by its title line, joined by a
+    blank line) stays within `max_chars`; a section over the cap goes alone, and a
+    missing section is a batch of its own with found False. A one-section criterion
+    gives one batch whose title and body are what get_body returns."""
+    pairs = criterion_sections(crit)
+    if len(pairs) == 1:
+        sid, w = pairs[0]
+        body, title = get_body(sections, full_text, sid)
+        return [{"ids": [sid], "weight": w, "title": title, "body": body,
+                 "found": bool(body)}]
+    batches, cur = [], None
+
+    def flush():
+        nonlocal cur
+        if cur:
+            titles = cur.pop("titles")
+            cur["title"] = "; ".join(t for t in titles if t)
+            batches.append(cur)
+        cur = None
+
+    for sid, w in pairs:
+        body, title = get_body(sections, full_text, sid)
+        if not body:
+            flush()
+            batches.append({"ids": [sid], "weight": w, "title": None, "body": "",
+                            "found": False})
+            continue
+        piece = f"{title}\n{body}"
+        if cur and len(cur["body"]) + 2 + len(piece) <= max_chars:
+            cur["ids"].append(sid)
+            cur["weight"] += w
+            cur["titles"].append(title)
+            cur["body"] += "\n\n" + piece
+        else:
+            flush()
+            cur = {"ids": [sid], "weight": w, "titles": [title], "body": piece,
+                   "found": True}
+    flush()
+    return batches
+
+
+def missing_result(crit, sid):
+    return {"awarded": 0, "max": crit["max"], "strengths": [],
+            "gaps": [f"Section {sid} not found in proposal."],
+            "justification": "Required section missing."}
+
+
+def _part_label(part):
+    return "\u00a7" + ", ".join(part["ids"])
+
+
+def _part_status(part):
+    if part.get("missing"):
+        return " (not found)"
+    if part.get("unparsed"):
+        return " (unparsed)"
+    return ""
+
+
+def combine_parts(crit, parts):
+    """Merge per-batch results into one criterion result: the weighted mean of the
+    batch scores, each out of the criterion's max, rounded half up. A missing
+    batch scores 0 and keeps its weight; an unparsed one drops out of the mean."""
+    mx = crit["max"]
+    keys = ("awarded", "strengths", "gaps", "justification")
+    if len(parts) == 1:
+        p = parts[0]
+        out = {k: p.get(k, [] if k in ("strengths", "gaps") else "") for k in keys}
+        out.update(max=mx, parts=parts)
+        return out
+    scored = [p for p in parts if not p.get("unparsed")]
+    total_w = sum(p["weight"] for p in scored)
+    n_secs = sum(len(p["ids"]) for p in parts)
+    k_unparsed = sum(len(p["ids"]) for p in parts if p.get("unparsed"))
+    just = [f"{_part_label(p)}: {p.get('awarded', 0)}/{mx}{_part_status(p)}\n"
+            f"{(p.get('justification') or '').strip()}" for p in parts]
+    if k_unparsed:
+        just.append(f"{k_unparsed} of {n_secs} sections unparsed")
+    strengths, gaps = [], []
+    for p in parts:
+        strengths += [f"{_part_label(p)}: {s}" for s in p.get("strengths") or []]
+        if p.get("missing"):
+            gaps += list(p.get("gaps") or [])     # already names its section
+        else:
+            gaps += [f"{_part_label(p)}: {g}" for g in p.get("gaps") or []]
+    if not scored:
+        awarded = 0
+        just.insert(0, "UNPARSED MODEL OUTPUT: no part of this criterion was scored")
+    else:
+        mean = sum(p["weight"] * p.get("awarded", 0) for p in scored) / total_w
+        awarded = max(0, min(int(mean + 0.5), mx))
+    return {"awarded": awarded, "max": mx, "strengths": strengths, "gaps": gaps,
+            "justification": "\n".join(just), "parts": parts}
 
 
 def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None):
@@ -278,17 +383,32 @@ def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None)
     lines = [f"# Compliance Assessment — {label or model}\n",
              f"_Generated {datetime.date.today()}_\n"]
     for crit in cfg["criteria"]:
-        body, title = get_body(sections, full_text, crit.get("section"))
-        if not body:
-            res = {"awarded": 0, "max": crit["max"], "strengths": [],
-                   "gaps": [f"Section {crit.get('section')} not found in proposal."],
-                   "justification": "Required section missing."}
+        batches = section_batches(crit, sections, full_text, max_chars)
+        parts = []
+        for b in batches:
+            meta = {"ids": b["ids"], "weight": b["weight"], "missing": not b["found"]}
+            if not b["found"]:
+                parts.append({**missing_result(crit, b["ids"][0]), **meta})
+                continue
+            note = ""
+            if len(batches) > 1:
+                others = ", ".join(i for o in batches if o is not b for i in o["ids"])
+                note = PART_NOTE.format(ids=", ".join(b["ids"]), others=others)
+            r = ask_model(model, system_prompt, crit, b["title"], b["body"], rfa_context,
+                          max_chars=max_chars, num_ctx=num_ctx, chat_fn=chat_fn, note=note)
+            parts.append({**r, **meta})
+        res = combine_parts(crit, parts)
+        if all(p["missing"] for p in parts):
             lines.append(f"\n## {crit['name']} — 0/{crit['max']}  ⚠ SECTION MISSING\n")
+            if len(parts) > 1:
+                lines += [f"- {_part_label(p)}: 0/{crit['max']} (not found)" for p in parts]
         else:
-            res = ask_model(model, system_prompt, crit, title, body, rfa_context,
-                            max_chars=max_chars, num_ctx=num_ctx, chat_fn=chat_fn)
-            lines.append(f"\n## {crit['name']} — {res['awarded']}/{crit['max']}\n"
-                         f"_{res.get('justification','').strip()}_\n")
+            lines.append(f"\n## {crit['name']} — {res['awarded']}/{crit['max']}\n")
+            if len(parts) == 1:
+                lines[-1] += f"_{res.get('justification','').strip()}_\n"
+            else:
+                lines += [f"- {_part_label(p)}: {p.get('awarded', 0)}/{crit['max']}"
+                          f"{_part_status(p)}" for p in parts]
             lines += [f"- ✓ {s}" for s in res.get("strengths", [])]
             lines += [f"- ✗ {g}" for g in res.get("gaps", [])]
         results.append(res)
@@ -347,7 +467,7 @@ def build_recommendation_digest(cfg, models, all_results):
             missing = is_missing_result(a) or is_missing_result(b)
             required = is_required_criterion(crit, cfg.get("required_elements")) or missing
             digest.append({
-                "section": str(crit.get("section", "")),
+                "section": ", ".join(sid for sid, _ in criterion_sections(crit)),
                 "name": crit["name"],
                 "max": mx,
                 "awarded": [a["awarded"], b["awarded"]],
