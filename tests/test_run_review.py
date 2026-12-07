@@ -67,6 +67,13 @@ class TestLoaderCli(unittest.TestCase):
         r = run("--unverified", cfg)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
+    def test_non_mapping_yaml_exits_2(self):
+        cfg = self.write("list.yaml", "- a\n- b\n")
+        for flag in (["--unverified"], ["--has-provider", "uva"]):
+            r = run(*flag, cfg)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("not a mapping", r.stderr)
+
     def test_config_error_exits_2(self):
         cfg = self.write("bad.yaml", "name: C\nextends: agencies/nope.yaml\n")
         for flag in (["--unverified"], ["--has-provider", "uva"]):

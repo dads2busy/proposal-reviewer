@@ -27,13 +27,17 @@ def load_raw(path):
 
 def resolve_extends(child):
     """The child merged onto its base, or the child itself if it has no `extends`."""
-    ext = child.get("extends") if isinstance(child, dict) else None
+    if not isinstance(child, dict):
+        raise ConfigError("the config is not a mapping of keys to values")
+    ext = child.get("extends")
     if not ext:
         return child
     base_path = CONFIGS_DIR / ext
     if not base_path.is_file():
         raise ConfigError(f"base config not found: {base_path} (extends: {ext})")
     base = load_raw(base_path)
+    if not isinstance(base, dict):
+        raise ConfigError(f"base config {ext} is not a mapping of keys to values")
     if base.get("extends"):
         raise ConfigError(f"base config {ext} has its own extends; "
                           "only one level is supported")
