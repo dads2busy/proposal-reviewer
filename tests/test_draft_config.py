@@ -737,7 +737,7 @@ class TestDraftPromptRules(unittest.TestCase):
 class TestDropsFlagged(unittest.TestCase):
     CHILD = ("extends: agencies/nih-research.yaml\nname: C\nrfa_context: X.\n"
              "criteria_drop:\n"
-             "  - {id: nih.environment, source: "Reviewers will consider Factors 1, 2 and 3"}\n"
+             "  - {id: nih.environment, source: 'Reviewers will consider Factors 1, 2 and 3'}\n"
              "  - {id: nih.investigators, drop_reason: scored in the cost volume}\n")
 
     def test_criteria_drops_lists_each_with_its_reason(self):
