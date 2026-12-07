@@ -108,6 +108,15 @@ SPONSORS = [
      "confirm": r"(?s)(?=.*Office of Science)"
                 r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))",
      "label": "DOE Office of Science"},
+    {"base": "agencies/dod-cdmrp.yaml",
+     # HT9425 funding opportunity numbers (written with or without dashes) or the
+     # program office name propose it. Confirm needs CDMRP and the "Peer Review
+     # Criteria" heading that its announcements carry, so other Defense Health Agency
+     # announcements (HT9425 BAAs, the Military Health System Research Program) and
+     # other DoD research offices are not claimed.
+     "propose": r"\bHT9425-?\d{2}-?[A-Z0-9]|Congressionally Directed Medical Research Programs",
+     "confirm": r"(?s)(?=.*\bCDMRP\b)(?=.*Peer Review Criteria)",
+     "label": "DoD CDMRP"},
 ]
 PROPOSE_CHARS = 20000
 

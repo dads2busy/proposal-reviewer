@@ -19,6 +19,8 @@ NIH_FRAMEWORK = ("Factor 1. Importance of the Research (Significance and "
 
 DOE_CONFIRM = "as found in 10 CFR 605.10 (d), the Office of Science Financial Assistance Rule."
 
+CDMRP_CONFIRM = "CDMRP\n6.2.2. Peer Review Criteria"
+
 BASES = {
     "nsf": {
         "path": "agencies/nsf.yaml",
@@ -89,6 +91,26 @@ BASES = {
             "Applications are reviewed under the criteria in this announcement.",
         ],
     },
+    "cdmrp": {
+        "path": "agencies/dod-cdmrp.yaml",
+        "label": "DoD CDMRP",
+        "detected": [
+            "Program Announcement for the Defense Health Agency\nPeer Reviewed "
+            "Medical Research Program\nDiscovery Award\nFunding Opportunity Number: "
+            "HT942526PRMRPDA\n" + CDMRP_CONFIRM,
+            "Program Announcement for the Defense Health Agency\nDuchenne Muscular "
+            "Dystrophy Research Program\nFunding Opportunity Number: "
+            "HT942526DMDRPIDA\n" + CDMRP_CONFIRM,
+        ],
+        "unconfirmed": [
+            # Proposed by the number, but no CDMRP or review-criteria heading.
+            "Program Announcement for the Defense Health Agency\nFunding "
+            "Opportunity Number: HT942526PRMRPDA\nApplications are due in July.",
+            # DHA broad agency announcement, not a CDMRP program announcement.
+            "HT9425-23-S-SOC1 BROAD AGENCY ANNOUNCEMENT (BAA) for Extramural "
+            "Biomedical and Human Performance Research\nDefense Health Agency",
+        ],
+    },
 }
 
 # Opening lines of the sponsors this repo's own configs target, plus two that
@@ -104,6 +126,9 @@ OTHER_SPONSORS = [
     "Control and Prevention",
     "Advanced Research Projects Agency for Health\nInnovative Solutions Opening "
     "ARPA-H-SOL-26-01",
+    # Another DoD research office: not a CDMRP announcement.
+    "W911NF-22-S-0011 Tactical Behaviors for Autonomous Maneuver\nArmy Research "
+    "Office, Department of Defense\nBroad Agency Announcement",
 ]
 
 
@@ -380,6 +405,82 @@ class TestDoe(unittest.TestCase):
             self.assertNotIn(outside, body, c["id"])
             self.assertNotIn("Schedule text", body, c["id"])
         self.assertEqual(seen, set(want))
+        self.assertIn("Overview text", sections["1"]["body"])
+
+
+class TestCdmrp(unittest.TestCase):
+    def test_cdmrp_passes_check_base(self):
+        check_passes(self, "cdmrp")
+
+    def test_cdmrp_merged_with_minimal_child_passes_check_config(self):
+        merged_passes(self, "cdmrp")
+
+    def test_cdmrp_detected(self):
+        detected(self, "cdmrp")
+
+    def test_cdmrp_not_detected_without_confirm(self):
+        not_detected_without_confirm(self, "cdmrp")
+
+    def test_no_other_base_claims_cdmrp_fixtures(self):
+        no_other_base_claims(self, "cdmrp")
+
+    def test_cdmrp_weights_are_ours_in_descending_order(self):
+        cfg = load_base("cdmrp")
+        totals = {}
+        for c in cfg["criteria"]:
+            self.assertEqual(c["points_basis"], "ours")
+            totals[c["group"]] = totals.get(c["group"], 0) + c["max"]
+        self.assertEqual(cfg["section_totals"], totals)
+        self.assertEqual(list(totals.values()), sorted(totals.values(), reverse=True))
+        self.assertEqual(sum(totals.values()), 100)
+        self.assertEqual(list(totals), ["Impact", "Research Strategy and Feasibility",
+                                        "Personnel"])
+
+    def test_cdmrp_ids_are_namespaced(self):
+        for h in load_base("cdmrp")["heading_patterns"]:
+            self.assertTrue(h["id"].startswith("cdmrp."), h["id"])
+
+    def test_cdmrp_criterion_sections_have_heading_patterns_or_are_whole(self):
+        cfg = load_base("cdmrp")
+        ids = {h["id"] for h in cfg["heading_patterns"]}
+        for c in cfg["criteria"]:
+            self.assertTrue(c["section"] == "*" or c["section"] in ids, c["id"])
+
+    def test_cdmrp_heading_patterns(self):
+        import re
+        pats = {h["id"]: h["pattern"] for h in load_base("cdmrp")["heading_patterns"]}
+        for hid, good in (
+                ("cdmrp.background", ["## Rationale", "# Background", "**Background**"]),
+                ("cdmrp.hypothesis", ["## Hypothesis", "## Hypothesis or Objective",
+                                      "## Hypothesis and Objective"]),
+                ("cdmrp.aims", ["## Specific Aims", "**Specific Aims**"]),
+                ("cdmrp.strategy", ["## Research Strategy and Feasibility",
+                                    "# 3. Research Strategy and Feasibility"])):
+            for line in good:
+                self.assertTrue(re.search(pats[hid], line), (hid, line))
+        self.assertFalse(re.search(pats["cdmrp.strategy"],
+                                   "Research Strategy and Feasibility. We"))
+        self.assertFalse(re.search(pats["cdmrp.background"], "The background of this"))
+        self.assertFalse(re.search(pats["cdmrp.aims"], "Specific Aims 1 and 2 follow"))
+
+    def test_cdmrp_sections_resolve_past_numbered_headings(self):
+        import proposal_reviewer as pr
+        cfg = cl.resolve_extends({"extends": BASES["cdmrp"]["path"], "name": "x"})
+        md = ("# 1 Overview\nOverview text.\n\n# 2 Narrative\nLead-in.\n\n"
+              "## Background\nLiterature text.\n\n"
+              "## Hypothesis or Objective\nHypothesis text.\n\n"
+              "## Specific Aims\nAims text.\n\n"
+              "## Research Strategy and Feasibility\nDesign text.\n\n"
+              "### 2.1 Models\nModel text.\n\n"
+              "# 3 Team\nTeam text.\n\n# References Cited\nRef.\n")
+        sections = pr.parse_sections(md, cfg["heading_patterns"])
+        for c in cfg["criteria"]:
+            if c["section"] == "*":
+                continue
+            body, _ = pr.get_body(sections, md, c["section"])
+            self.assertIn("Design text", body, c["id"])
+            self.assertNotIn("Aims text", body, c["id"])
+            self.assertNotIn("Literature text", body, c["id"])
         self.assertIn("Overview text", sections["1"]["body"])
 
 
