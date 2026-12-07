@@ -697,6 +697,12 @@ class TestDraftPromptRules(unittest.TestCase):
             self.assertIn("a compliant proposal itself contains", prompt)
             self.assertIn("if applicable", prompt)
         self.assertIn("Write `rfa_context`", extend)
+        for prompt in (draft, extend):
+            flat = " ".join(prompt.split())
+            self.assertIn("Every statement must come from the solicitation", flat)
+            self.assertIn("three letters or fewer", flat)
+        # The example must not hold a claim a model could copy as fact.
+        self.assertNotIn("curriculum", extend)
 
 
 if __name__ == "__main__":
