@@ -75,9 +75,13 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   alone instead of appending them to the base's.
 - `name`: human label shown in report headers.
 - `total_points`: grand total (defaults to the sum of criterion maxes if omitted).
-  `draft_config.py` resets it to that sum, with a `check:` line, when every criterion's
-  weight is `points_basis: ours`; with published or split weights a mismatch stays a
-  warning.
+  For a config without `extends`, `draft_config.py` resets it to that sum, with a
+  `check:` line, when every criterion's weight is `points_basis: ours`; with published
+  or split weights a mismatch stays a warning. For a config with `extends` it never
+  resets a total: each base group keeps the base's points, changed only by a drop or a
+  published figure, sub-criteria share what the base criteria leave (see `keep`), and
+  `total_points` must equal the sum of `section_totals`. A drafted reply that breaks
+  this is sent back.
 - `reviewer_role`: persona injected into the system prompt
   (e.g. "an experienced CDC peer reviewer scoring a cooperative-agreement application").
 - `models`: exactly two model refs, **different families** where the backend offers a

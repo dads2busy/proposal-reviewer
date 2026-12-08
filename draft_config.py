@@ -865,6 +865,9 @@ def fix_total(text):
         return text, None
     if not isinstance(child, dict) or not isinstance(cfg, dict):
         return text, None
+    if child.get("extends"):
+        # The base sets the totals; points_problems refuses a mismatch instead.
+        return text, None
     crits = [c for c in cfg.get("criteria") or [] if isinstance(c, dict)]
     if not crits or any(c.get("points_basis") in ("published", "split") for c in crits):
         return text, None
@@ -939,6 +942,132 @@ def fit_cap(text, proposal):
 PROTECTED_FIELDS = ("look_for", "name", "group", "id")
 
 
+def _num_eq(a, b):
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return False
+
+
+def points_problems(parsed, base_cfg):
+    """Problems with the points of a config that extends `base_cfg`.
+
+    A base group's points come from the base. Dividing a group never changes
+    them; only a dropped base criterion (confirmed by a person) or a figure the
+    solicitation publishes (`points_basis: published`, its quote checked by the
+    trace check) does. For each base group G that keeps a base criterion:
+
+    - each base criterion's `max` must be its published figure when its override
+      says `points_basis: published` (refused, for now, when its group also gets
+      new criteria: whether the figure covers them is undecided); otherwise its
+      `keep` when the reply adds
+      criteria to G and the base sets one; otherwise its base `max`. A base
+      criterion without `keep` in a group that gets new criteria is left to the
+      floor in base_protection_problems (a decision still open);
+    - G's total is the base's, less the base points of dropped criteria, plus
+      the change from published figures, and the criteria in G must sum to it;
+    - `section_totals` must give G that total, a group whose base criteria are
+      all dropped must leave `section_totals`, and `total_points` must equal the
+      sum of `section_totals`.
+
+    Groups the base does not have (a new group) must have criteria summing to
+    their `section_totals` entry; whether they may raise the total is still
+    open, so they may."""
+    out = []
+    base_totals = base_cfg.get("section_totals")
+    if not isinstance(base_totals, dict):
+        return out
+    try:
+        merged = config_loader.resolve_extends(parsed)
+    except (config_loader.ConfigError, AttributeError, TypeError):
+        return out
+    drops = {str(d.get("id")) for d in parsed.get("criteria_drop") or []
+             if isinstance(d, dict)}
+    overrides = parsed.get("criteria_override")
+    overrides = overrides if isinstance(overrides, dict) else {}
+    own = [c for c in parsed.get("criteria") or [] if isinstance(c, dict)]
+    totals = merged.get("section_totals") if isinstance(merged.get("section_totals"), dict) else {}
+    merged_crits = [c for c in merged.get("criteria") or [] if isinstance(c, dict)]
+
+    def crit_sum(group):
+        try:
+            return sum(float(c.get("max") or 0) for c in merged_crits if c.get("group") == group)
+        except (TypeError, ValueError):
+            return None
+
+    by_group = {}
+    for c in base_cfg.get("criteria") or []:
+        if isinstance(c, dict):
+            by_group.setdefault(c.get("group"), []).append(c)
+    for group, base_crits in by_group.items():
+        kept = [c for c in base_crits if str(c.get("id")) not in drops]
+        has_new = any(c.get("group") == group for c in own)
+        if not kept:
+            # A group refilled with new criteria is refused in
+            # base_protection_problems (keep the base criterion), so say
+            # nothing here that would contradict it.
+            if group in totals and not has_new and not _num_eq(totals[group], 0):
+                out.append(f"section_totals {group!r}: every base criterion in it is "
+                           "dropped, so remove its entry")
+            continue
+        expected = float(base_totals.get(group, sum(c["max"] for c in base_crits)))
+        expected -= sum(float(c["max"]) for c in base_crits if str(c.get("id")) in drops)
+        for c in kept:
+            cid = str(c.get("id"))
+            ov = overrides.get(cid) if isinstance(overrides.get(cid), dict) else {}
+            given = ov.get("max", c.get("max"))
+            if ov.get("points_basis") == "published" and "max" in ov:
+                if has_new:
+                    out.append(f"criteria_override {cid}: a published figure for a "
+                               "base criterion that also gets sub-criteria is not yet "
+                               "supported (does the figure cover its sub-criteria?); "
+                               "add no sub-criteria in its group, and list the "
+                               "solicitation's requirements in your notes")
+                expected += float(given) - float(c["max"])
+                continue
+            if has_new and c.get("keep") is not None:
+                if not _num_eq(given, c["keep"]):
+                    out.append(f"criteria_override {cid}: the reply adds criteria in "
+                               f"{group!r}, so this criterion's `max` must be its "
+                               f"keep: {c['keep']} from the base, not {given}")
+            elif not has_new and not _num_eq(given, c["max"]):
+                out.append(f"criteria_override {cid}: `max` must stay {c['max']}, the "
+                           "base's points, since the reply adds no criteria in "
+                           f"{group!r}; change it only to a figure the solicitation "
+                           "publishes, with `points_basis: published` and its quote")
+        got = crit_sum(group)
+        if got is not None and not _num_eq(got, expected):
+            out.append(f"{group!r}: its criteria sum to {_fmt(got)}, but the group has "
+                       f"{_fmt(expected)} points from the base; the criteria you add "
+                       "share what the base criteria leave, and never change the "
+                       "group's total")
+        if group in totals and not _num_eq(totals[group], expected):
+            out.append(f"section_totals {group!r}: must be {_fmt(expected)}, the base's "
+                       f"points for it, not {totals[group]}")
+        elif group not in totals:
+            out.append(f"section_totals: add {group!r}: {_fmt(expected)}")
+    for group, val in totals.items():
+        if group in by_group:
+            continue
+        got = crit_sum(group)
+        if got is not None and not _num_eq(got, val):
+            out.append(f"section_totals {group!r}: its criteria sum to {_fmt(got)}, "
+                       f"not {val}")
+    try:
+        groups_sum = sum(float(v) for v in totals.values())
+    except (TypeError, ValueError):
+        groups_sum = None
+    tp = merged.get("total_points")
+    if groups_sum is not None and tp is not None and not _num_eq(tp, groups_sum):
+        out.append(f"total_points must be {_fmt(groups_sum)}, the sum of "
+                   f"section_totals, not {tp}")
+    return out
+
+
+def _fmt(x):
+    return int(x) if float(x).is_integer() else x
+
+
 def base_protection_problems(parsed, base_cfg=None):
     """One problem per `criteria_override` entry that rewrites a base criterion
     (a field in PROTECTED_FIELDS) or sets its `max` below 1, and, given the base
@@ -961,21 +1090,7 @@ def base_protection_problems(parsed, base_cfg=None):
                            f"criterion in {group!r} and adds its own there. Keep the "
                            "base criterion and add sub-criteria beside it, lowering "
                            "its `max` with criteria_override (rule 5)")
-        overrides = parsed.get("criteria_override")
-        overrides = overrides if isinstance(overrides, dict) else {}
-        for c in base_cfg.get("criteria") or []:
-            if not isinstance(c, dict) or c.get("keep") is None:
-                continue
-            cid = str(c.get("id"))
-            if cid in drops or c.get("group") not in new_groups:
-                continue
-            ov = overrides.get(cid)
-            got = ov.get("max", c.get("max")) if isinstance(ov, dict) else c.get("max")
-            if got != c["keep"]:
-                out.append(f"criteria_override {cid}: the reply adds sub-criteria in "
-                           f"{c.get('group')!r}, so set this criterion's `max` to "
-                           f"keep: {c['keep']} from the base (now {got}), and share "
-                           "the rest of the group's points among the sub-criteria")
+        out += points_problems(parsed, base_cfg)
     overrides = parsed.get("criteria_override") if isinstance(parsed, dict) else None
     for cid, ov in (overrides or {}).items() if isinstance(overrides, dict) else []:
         if not isinstance(ov, dict):

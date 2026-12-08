@@ -830,38 +830,42 @@ class TestBaseProtected(unittest.TestCase):
         return dc.extends_check("agencies/arpa-h.yaml")(child)
 
     def test_weight_and_mapping_changes_pass(self):
-        self.assertEqual(self.check({"max": 20, "points_basis": "ours"}), [])
         self.assertEqual(self.check({"sections": ["4.1", "4.2"]}), [])
-        self.assertEqual(self.check({"max": 20, "source": "q", "points_basis": "published",
-                                     "attachment_based": True}), [])
+        self.assertEqual(self.check({"attachment_based": True, "section": "4"}), [])
 
     def test_rewriting_a_base_criterion_is_refused(self):
         for field in ("look_for", "name", "group", "id"):
             problems = self.check({field: "new text"})
-            self.assertEqual(len(problems), 1, field)
-            self.assertIn(f"`{field}`", problems[0])
-            self.assertIn("arpah.merit", problems[0])
+            hits = [p for p in problems if f"`{field}`" in p]
+            self.assertEqual(len(hits), 1, (field, problems))
+            self.assertIn("arpah.merit", hits[0])
 
     def test_replacing_a_whole_base_group_is_refused(self):
         child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
                  "criteria_drop": [{"id": "arpah.merit", "drop_reason": "divided"}],
                  "criteria": [{"name": "TA1", "max": 50, "look_for": "x", "section": "*",
                                "group": "Criterion 1: Overall Scientific and Technical Merit"}]}
-        problems = dc.extends_check("agencies/arpa-h.yaml")(child)
+        all_problems = dc.extends_check("agencies/arpa-h.yaml")(child)
+        problems = [p for p in all_problems if "beside" in p]
         self.assertEqual(len(problems), 1)
         self.assertIn("arpah.merit", problems[0])
-        self.assertIn("beside", problems[0])
+        self.assertFalse(any("remove its entry" in p for p in all_problems), all_problems)
 
-    def test_dropping_one_of_several_in_a_group_passes(self):
+    def test_dropped_points_are_not_refilled_in_a_group_without_keep(self):
+        # Open decision D: a group whose base criteria set no `keep` has no points
+        # for new criteria, and a drop lowers the group instead of freeing points.
         child = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X.",
                  "criteria_drop": [{"id": "nsf.im-resources", "drop_reason": "scored elsewhere"}],
-                 "criteria": [{"name": "New", "max": 5, "look_for": "x", "section": "*",
+                 "criteria": [{"name": "New", "max": 7, "look_for": "x", "section": "*",
                                "group": "Intellectual Merit"}]}
-        self.assertEqual(dc.extends_check("agencies/nsf.yaml")(child), [])
+        problems = dc.extends_check("agencies/nsf.yaml")(child)
+        self.assertTrue(any("sum to 50" in p and "43" in p for p in problems), problems)
+        self.assertFalse(any("beside" in p for p in problems), problems)
 
     def test_dropping_a_group_without_refilling_it_passes(self):
         child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
-                 "criteria_drop": [{"id": "arpah.contribution", "drop_reason": "scored elsewhere"}]}
+                 "criteria_drop": [{"id": "arpah.contribution", "drop_reason": "scored elsewhere"}],
+                 "section_totals": {M: 50, C: 30}, "total_points": 80}
         self.assertEqual(dc.extends_check("agencies/arpa-h.yaml")(child), [])
 
     def sub(self, override=None):
@@ -878,15 +882,15 @@ class TestBaseProtected(unittest.TestCase):
 
     def test_other_shares_are_refused(self):
         for override in ({"max": 1}, {"max": 35}, None):
-            problems = self.sub(override)
+            problems = [p for p in self.sub(override) if "keep: 20" in p]
             self.assertEqual(len(problems), 1, override)
-            self.assertIn("keep: 20", problems[0])
             self.assertIn("arpah.merit", problems[0])
 
     def test_keep_does_not_bind_without_sub_criteria(self):
         child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
                  "criteria_override": {"arpah.merit": {"max": 45, "points_basis": "published",
-                                                       "source": "q"}}}
+                                                       "source": "q"}},
+                 "section_totals": {M: 45, C: 30, T: 20}, "total_points": 95}
         self.assertEqual(dc.extends_check("agencies/arpa-h.yaml")(child), [])
 
     def test_arpa_h_base_sets_keep(self):
@@ -906,8 +910,115 @@ class TestBaseProtected(unittest.TestCase):
         self.assertFalse(any("keep" in e for e in errors), errors)
 
     def test_max_below_one_is_refused(self):
-        self.assertEqual(len(self.check({"max": 0})), 1)
-        self.assertIn("at least 1", self.check({"max": 0})[0])
+        self.assertTrue(any("at least 1" in p for p in self.check({"max": 0})))
+
+
+M = "Criterion 1: Overall Scientific and Technical Merit"
+C = "Criterion 2: Proposer's Capabilities and/or Related Experience"
+T = "Criterion 3: Potential Contribution to the ARPA-H Mission"
+BASE_TOTALS = {M: 50, C: 30, T: 20}
+
+
+def arpa_child(overrides=None, drops=None, criteria=None, totals=None, total=None):
+    child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X."}
+    if overrides:
+        child["criteria_override"] = overrides
+    if drops:
+        child["criteria_drop"] = [{"id": d, "drop_reason": "not scored"} for d in drops]
+    if criteria:
+        child["criteria"] = [{"name": n, "max": m, "group": g, "look_for": "x",
+                              "section": "*"} for n, g, m in criteria]
+    if totals is not None:
+        child["section_totals"] = totals
+    if total is not None:
+        child["total_points"] = total
+    return child
+
+
+class TestPointsRules(unittest.TestCase):
+    """One test per row of the case table for a config that extends a base:
+    a group's points come from the base and never change because of how the
+    group is divided."""
+
+    def problems(self, child):
+        return [p for p in dc.extends_check("agencies/arpa-h.yaml")(child)
+                if "points" in p or "keep" in p or "`max`" in p or "total" in p]
+
+    def test_b1_unchanged_group_passes(self):
+        self.assertEqual(self.problems(arpa_child()), [])
+
+    def test_b2_published_figure_passes(self):
+        ov = {"arpah.contribution": {"max": 25, "points_basis": "published", "source": "q"}}
+        child = arpa_child(overrides=ov, totals=dict(BASE_TOTALS, **{T: 25}), total=105)
+        self.assertEqual(self.problems(child), [])
+
+    def test_b3_unpublished_change_without_sub_criteria_is_refused(self):
+        child = arpa_child(overrides={"arpah.contribution": {"max": 8}})
+        problems = self.problems(child)
+        self.assertTrue(any("arpah.contribution" in p and "20" in p for p in problems),
+                        problems)
+
+    def test_c1_keep_with_sub_criteria_passes(self):
+        child = arpa_child(overrides={"arpah.merit": {"max": 20}},
+                           criteria=[("TA1", M, 15), ("TA2", M, 15)])
+        self.assertEqual(self.problems(child), [])
+
+    def test_c2_other_share_with_sub_criteria_is_refused(self):
+        child = arpa_child(overrides={"arpah.merit": {"max": 1}},
+                           criteria=[("TA1", M, 25), ("TA2", M, 24)])
+        self.assertTrue(any("keep: 20" in p for p in self.problems(child)))
+
+    def test_c3_published_figure_with_sub_criteria_is_refused_for_now(self):
+        ov = {"arpah.merit": {"max": 30, "points_basis": "published", "source": "q"}}
+        child = arpa_child(overrides=ov, criteria=[("TA1", M, 10), ("TA2", M, 10)])
+        self.assertTrue(any("not yet supported" in p
+                            for p in dc.extends_check("agencies/arpa-h.yaml")(child)))
+
+    def test_sub_criteria_must_fill_the_group_exactly(self):
+        child = arpa_child(overrides={"arpah.merit": {"max": 20}},
+                           criteria=[("TA1", M, 15), ("TA2", M, 10)])
+        problems = self.problems(child)
+        self.assertTrue(any(M in p and "50" in p and "45" in p for p in problems),
+                        problems)
+
+    def test_f1_dropping_one_of_several_lowers_the_group(self):
+        # The NSF base has five criteria per group.
+        child = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_drop": [{"id": "nsf.im-resources", "drop_reason": "x"}],
+                 "section_totals": {"Intellectual Merit": 43, "Broader Impacts": 50},
+                 "total_points": 93}
+        check = dc.extends_check("agencies/nsf.yaml")
+        self.assertEqual(check(child), [])
+        child["section_totals"] = {"Intellectual Merit": 50, "Broader Impacts": 50}
+        child["total_points"] = 100
+        self.assertTrue(any("Intellectual Merit" in p and "43" in p for p in check(child)))
+
+    def test_f2_dropping_a_whole_group_removes_it(self):
+        totals = {M: 50, C: 30}
+        child = arpa_child(drops=["arpah.contribution"], totals=totals, total=80)
+        self.assertEqual(self.problems(child), [])
+
+    def test_f2_stale_group_total_is_refused(self):
+        child = arpa_child(drops=["arpah.contribution"])
+        problems = self.problems(child)
+        self.assertTrue(any(T in p for p in problems), problems)
+
+    def test_section_total_cannot_follow_a_division(self):
+        # pc1's mistake, then the total reset to match it.
+        child = arpa_child(overrides={"arpah.contribution": {"max": 8}},
+                           totals=dict(BASE_TOTALS, **{T: 8}), total=88)
+        problems = self.problems(child)
+        self.assertTrue(any(T in p and "20" in p for p in problems), problems)
+
+    def test_total_points_must_equal_the_groups(self):
+        child = arpa_child(total=90)
+        self.assertTrue(any("total_points" in p and "100" in p
+                            for p in self.problems(child)))
+
+    def test_fix_total_leaves_an_extending_config_alone(self):
+        text = ("extends: agencies/arpa-h.yaml\nname: C\ntotal_points: 100\n"
+                "criteria_override:\n  arpah.contribution: {max: 8}\n")
+        self.assertEqual(dc.fix_total(text), (text, None))
 
 
 class TestDropsFlagged(unittest.TestCase):

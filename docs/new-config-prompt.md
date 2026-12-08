@@ -331,11 +331,16 @@ a `name`, and it holds only what differs from the base. Rules:
    criteria as the solicitation lists them: when you add sub-criteria beside a
    base criterion, compare the base criterion and its sub-criteria together, by
    their sum, not each one.
-12. **Keep the totals right.** The base's `total_points` and `section_totals` carry
-   over, and a value you set replaces the base's wholesale. When you add, drop or
-   re-weight criteria, set `total_points` to the new sum. If you set
-   `section_totals`, repeat the entry of every base group, with its new total, and
-   add the entry for any new group.
+12. **Keep the totals right.** Each base group's points come from the base and do
+   not change when you add sub-criteria to it: the sub-criteria share what the
+   base criteria leave. A group's total changes only when you drop one of its
+   base criteria, which takes that criterion's points out, or when the
+   solicitation publishes a figure (`points_basis: published`). A base
+   criterion keeps its base `max` unless one of those applies or rule 5 sets it
+   to `keep`. If you set `section_totals`, repeat the entry of every base group
+   with its total, leave out a group whose base criteria you all dropped, and add
+   the entry for any new group. Set `total_points` to the sum of
+   `section_totals`. A reply whose points break any of this is sent back.
 
 Here is the shape of a reply. The ids and text are invented:
 
