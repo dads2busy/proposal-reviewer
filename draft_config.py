@@ -927,9 +927,55 @@ def fit_cap(text, proposal):
     return text, note
 
 
+# Fields of a base criterion that hold its reviewed wording. An override may
+# re-weight or re-map a base criterion, never rewrite it: a rewritten look_for
+# loses part of what the base asks, and differently in every draft.
+PROTECTED_FIELDS = ("look_for", "name", "group", "id")
+
+
+def base_protection_problems(parsed, base_cfg=None):
+    """One problem per `criteria_override` entry that rewrites a base criterion
+    (a field in PROTECTED_FIELDS) or sets its `max` below 1, and, given the base
+    config, one per group whose base criteria are all dropped while the reply
+    adds criteria to it: that is a base criterion replaced, not dropped. A group
+    the solicitation does not score loses its points instead."""
+    out = []
+    if isinstance(parsed, dict) and isinstance(base_cfg, dict):
+        drops = {str(d.get("id")) for d in parsed.get("criteria_drop") or []
+                 if isinstance(d, dict)}
+        new_groups = {c.get("group") for c in parsed.get("criteria") or []
+                      if isinstance(c, dict)}
+        by_group = {}
+        for c in base_cfg.get("criteria") or []:
+            if isinstance(c, dict):
+                by_group.setdefault(c.get("group"), []).append(str(c.get("id")))
+        for group, ids in by_group.items():
+            if group in new_groups and all(i in drops for i in ids):
+                out.append(f"criteria_drop {', '.join(ids)}: the reply drops every base "
+                           f"criterion in {group!r} and adds its own there. Keep the "
+                           "base criterion and add sub-criteria beside it, lowering "
+                           "its `max` with criteria_override (rule 5)")
+    overrides = parsed.get("criteria_override") if isinstance(parsed, dict) else None
+    for cid, ov in (overrides or {}).items() if isinstance(overrides, dict) else []:
+        if not isinstance(ov, dict):
+            continue
+        for f in PROTECTED_FIELDS:
+            if f in ov:
+                out.append(f"criteria_override {cid}: `{f}` may not change; a base "
+                           "criterion keeps its wording. To score a specific "
+                           "requirement, add a sub-criterion in its group and lower "
+                           "its `max`")
+        m = ov.get("max")
+        if isinstance(m, (int, float)) and not isinstance(m, bool) and m < 1:
+            out.append(f"criteria_override {cid}: `max` must be at least 1; keep the "
+                       "base criterion with a share of its points")
+    return out
+
+
 def extends_check(base):
-    """A `validate` function for ask_for_config: the reply must extend `base`
-    and say what this program is about in its own `rfa_context`."""
+    """A `validate` function for ask_for_config: the reply must extend `base`,
+    say what this program is about in its own `rfa_context`, and leave the
+    base criteria's wording alone."""
     def check(parsed):
         if not (isinstance(parsed, dict) and parsed.get("extends") == base):
             return [f"The config must start with `extends: {base}` and list only "
@@ -938,7 +984,11 @@ def extends_check(base):
             return ["Add `rfa_context`: one or two paragraphs on this program's "
                     "goals, scope and what it does not fund. The base holds only "
                     "the sponsor's general framing."]
-        return []
+        try:
+            base_cfg = config_loader.load_raw(config_loader.CONFIGS_DIR / base)
+        except (OSError, yaml.YAMLError):
+            base_cfg = None
+        return base_protection_problems(parsed, base_cfg)
     return check
 
 

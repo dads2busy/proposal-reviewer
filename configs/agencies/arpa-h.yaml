@@ -28,8 +28,10 @@
 # program adds to each criterion: named key personnel and expertise (Criterion 2),
 # and in GIVE the IP-rights sentence moves from Criterion 1 to Criterion 3. Each ISO
 # also states program requirements (technical areas, phase targets, named roles) that
-# reviewers judge under these criteria. A solicitation config divides each criterion
-# into sub-criteria for them, in the criterion's group, sharing out its points.
+# reviewers judge under these criteria. A solicitation config adds sub-criteria for
+# them beside each criterion, in its group, and lowers the criterion's points to make
+# room. The criterion itself keeps its wording; draft_config.py refuses an override
+# that changes it.
 #
 # SECTION MAPPING. ARPA-H's Technical and Management Proposal outline differs by
 # program (the office-wide template has four sections, IGoR's Appendix C.1 nine, AIR's

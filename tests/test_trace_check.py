@@ -125,7 +125,7 @@ class DropOverrideTests(unittest.TestCase):
                                    {"id": "y"}, {"id": "z", "drop_reason": "r"}]}
         r = tc.check_trace(child, TEXT)
         self.assertEqual(r.unverified_overrides, ["a"])
-        self.assertEqual(r.unverified_drops, ["x", "y"])
+        self.assertEqual(r.unverified_drops, ["x", "y", "z"])
         self.assertEqual(r.unverified, [])
 
     def test_mark_block_override(self):
@@ -148,6 +148,20 @@ class DropOverrideTests(unittest.TestCase):
     def test_unmarkable_override_raises(self):
         with self.assertRaises(ValueError):
             tc.mark_unverified("criteria_override:\n  a: {max: 1}\n", [], overrides=["zz"])
+
+
+class EveryDropNeedsAPerson(unittest.TestCase):
+    def test_drop_with_a_found_quote_is_still_unverified(self):
+        child = {"criteria_drop": [{"id": "x", "source": SRC}]}
+        r = tc.check_trace(child, TEXT)
+        self.assertEqual(r.errors, [])
+        self.assertEqual(r.unverified_drops, ["x"])
+
+    def test_drop_with_a_reason_is_unverified(self):
+        child = {"criteria_drop": [{"id": "x", "drop_reason": "scored elsewhere"}]}
+        r = tc.check_trace(child, TEXT)
+        self.assertEqual(r.errors, [])
+        self.assertEqual(r.unverified_drops, ["x"])
 
 
 class MarkTests(unittest.TestCase):

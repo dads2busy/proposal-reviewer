@@ -229,9 +229,12 @@ a `name`, and it holds only what differs from the base. Rules:
 
 1. **Never repeat a base criterion.** The base's criteria are included
    automatically. Refer to them by `id`.
-2. **Change a base criterion** with `criteria_override`, a map from the criterion's
-   `id` to the fields that differ, for example `max` or `look_for`. Fields you do
-   not list are kept.
+2. **Re-weight or re-map a base criterion** with `criteria_override`, a map from
+   the criterion's `id` to the fields that differ: `max`, `points_basis`,
+   `source`, `section`, `sections` or `attachment_based`. Fields you do not list
+   are kept. Change a base criterion's weight or sections, never its `look_for`,
+   `name` or `group`: a person reviewed that wording, and a reply that changes it
+   is sent back. Keep its `max` at 1 or more.
 3. **Omit a base criterion** that this solicitation does not score with
    `criteria_drop`, a list of `{id, source}` entries. If no passage supports the
    omission, use `{id, drop_reason}`, and name in the reason the separate document
@@ -239,9 +242,9 @@ a `name`, and it holds only what differs from the base. Rules:
    everything after it from the models: a criterion the solicitation scores from
    an appendix there cannot be reviewed, so list it in your notes under "Not
    reviewed" instead of adding it. Drop a criterion only when the
-   solicitation says it does not apply or is scored elsewhere, or when you divide
-   it into sub-criteria under rule 5. A criterion that reviewers consider but that
-   receives no separate score still applies; keep it.
+   solicitation says it does not apply or is scored elsewhere. A criterion that
+   reviewers consider but that receives no separate score still applies; keep it.
+   A person checks every drop before the config is used.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
    with the usual keys (`section`, `name`, `max`, `look_for`, `group`). Some solicitations list criteria that receive no score of their
    own but count toward the overall evaluation ("unscored criteria"). Keep those
@@ -250,26 +253,25 @@ a `name`, and it holds only what differs from the base. Rules:
    quote them like any other. Leave out those judged from a separate document,
    such as the budget, and any on the writing or presentation of the application,
    and say in your notes which you left out.
-5. **Divide a broad base criterion into sub-criteria.** A base criterion holds
+5. **Add sub-criteria beside a broad base criterion.** A base criterion holds
    only what this sponsor asks in every solicitation. When this solicitation
    states specific requirements that reviewers judge under it, such as technical
    areas, performance targets, phase milestones, named roles or deliverables,
-   replace the base criterion with one sub-criterion per requirement:
-   - drop it under `criteria_drop` with `{id, drop_reason}`, the reason being
-     "divided into sub-criteria";
+   score each with its own sub-criterion, and keep the base criterion as it is:
    - add each sub-criterion under `criteria`, in the base criterion's `group`,
      with a `look_for` that names what this solicitation asks for in that
      requirement, word for word where it gives figures or names;
-   - share the base criterion's `max` out among them, so that their points sum
-     to it and the group's total in `section_totals` stays the same. Give more
-     points to a requirement the solicitation stresses. Use `points_basis: ours`
-     unless the solicitation publishes points for the part;
-   - keep one sub-criterion for whatever the base criterion asks that no
-     requirement covers, so that nothing the base judged is lost.
+   - share the base criterion's `max` between it and its sub-criteria: lower the
+     base criterion's `max` with `criteria_override`, keeping at least 1, so
+     that they sum to its old `max` and the group's total in `section_totals`
+     stays the same. Give more points to a requirement the solicitation
+     stresses. Use `points_basis: ours` unless the solicitation publishes points
+     for the part.
 
-   A requirement needs its own sub-criterion when a reviewer could find it
-   missing while the rest of the criterion is met. Leave a base criterion whole
-   when the solicitation adds nothing specific to it.
+   The base criterion stays to judge everything it asks that no sub-criterion
+   covers. A requirement needs its own sub-criterion when a reviewer could find
+   it missing while the rest of the criterion is met. Add none when the
+   solicitation adds nothing specific to a base criterion.
 6. **Quote your source.** Every criterion you write, and every override that changes
    more than `section` or `group`, carries `source`: 8 to 60 words copied word for
    word from the solicitation. Do not paraphrase. When it rests on passages in
@@ -326,8 +328,9 @@ a `name`, and it holds only what differs from the base. Rules:
    gets more points than one ranked higher. A criterion the solicitation
    describes as equal in significance to another gets the same points as that
    criterion has, or would have if the base scored it. The ranking compares
-   criteria as the solicitation lists them: when you divide one into
-   sub-criteria, compare the sum of its sub-criteria, not each one.
+   criteria as the solicitation lists them: when you add sub-criteria beside a
+   base criterion, compare the base criterion and its sub-criteria together, by
+   their sum, not each one.
 12. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
@@ -373,7 +376,8 @@ Put the config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion you added or changed, with its `max`, its `section`,
   and the page or paragraph of the solicitation it came from;
-- for each base criterion you divided, its sub-criteria and their points, and the
+- for each base criterion you added sub-criteria beside, its new `max`, its
+  sub-criteria and their points, and the
   requirement in the solicitation each one checks;
 - a list of anything in the solicitation you were unsure how to encode;
 - a list of each funding condition or award term you left out of

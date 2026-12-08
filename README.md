@@ -197,7 +197,9 @@ Ollama model instead.
    `trace: unverified` and `run_review.sh` will not submit the config until you
    have checked it. Each statement in the program summary (`rfa_context`) carries
    a quote too, checked the same way; a statement without one is listed under
-   `unverified_context`, with the same effect.
+   `unverified_context`, with the same effect. Every base criterion the model
+   drops is listed under `unverified_drops`, even when its quote is found,
+   because a dropped criterion takes what it asks out of every review.
 2. Check the rubric by hand. The model's notes are in
    `configs/<short-name>.notes.md`.
    - With a base, read the `check:` lines the script printed and the notes' table
@@ -205,11 +207,14 @@ Ollama model instead.
      weights the model picked because the solicitation gave no points), "Program
      context sources" and "Base criteria dropped". Check each against the
      solicitation. When the solicitation states specific requirements, such as
-     technical areas or performance targets, the model divides the base
-     criterion they fall under into one sub-criterion per requirement, in the
-     same group, with the base criterion's points shared out among them. The
-     notes list each divided criterion with its sub-criteria; check that each
-     requirement has one and that the points follow the solicitation's emphasis.
+     technical areas or performance targets, the model adds one sub-criterion
+     per requirement beside the base criterion they fall under, in the same
+     group, and lowers the base criterion's points to make room. The base
+     criterion keeps its wording, so it still judges everything it asks; the
+     script refuses a reply that changes a base criterion's `look_for`, `name`
+     or `group`. The notes list each base criterion's sub-criteria and points;
+     check that each requirement has one and that the points follow the
+     solicitation's emphasis.
    - Without a base, check the notes' full table of criteria and point values
      against the solicitation, and read the `check:` lines, such as point totals
      that do not add up.

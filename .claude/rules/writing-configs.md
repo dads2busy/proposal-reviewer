@@ -29,9 +29,14 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   repeats every base group's entry with its total and adds any new group's.
 - `criteria_drop` (with `extends`): list of `{id, source}` or `{id, drop_reason}`
   mappings naming base criteria to leave out, with the solicitation text or the reason.
-  An unknown id is an error that lists the valid ids.
+  An unknown id is an error that lists the valid ids. `draft_config.py` lists every
+  drop in `unverified_drops`, quote found or not, so a person confirms each one.
 - `criteria_override` (with `extends`): map of base criterion `id` to the fields to
-  replace, for example `c: {max: 9}`. Other fields of that criterion are kept.
+  replace, for example `c: {max: 9}`. Other fields of that criterion are kept. A
+  drafted override may change weight and mapping fields only (`max`, `points_basis`,
+  `source`, `parent`, `section`, `sections`, `attachment_based`); `draft_config.py`
+  refuses one that changes `look_for`, `name`, `group` or `id`, or sets `max` below 1,
+  so a base criterion's reviewed wording reaches every config.
 - Trace fields, written by `draft_config.py` and checked by `trace_check.py` against the
   solicitation (`check_trace`):
   - `source` (per criterion, also on a `criteria_override` that changes more than

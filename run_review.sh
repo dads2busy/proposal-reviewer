@@ -139,10 +139,11 @@ if [ -n "$unverified" ]; then
     echo "    Unverified:"
     printf '%s\n' "$unverified" | sed 's/^/      /'
     if [ "$force" = 1 ]; then
-        echo "    These criteria failed the trace check (trace: unverified). Submitting anyway (--force)."
+        echo "    These items need a person's check (trace: unverified or a dropped base criterion). Submitting anyway (--force)."
     else
-        die "These criteria failed the trace check (marked \`trace: unverified\`). Fix them,
-       remove the mark, or pass --force."
+        die "These items need a person's check: criteria that failed the trace check
+       (\`trace: unverified\`) and base criteria the draft dropped (\`unverified_drops\`).
+       Check each against the solicitation, then remove the mark or the id, or pass --force."
     fi
 fi
 

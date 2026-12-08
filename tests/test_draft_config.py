@@ -821,6 +821,54 @@ class TestDraftPromptRules(unittest.TestCase):
         self.assertNotIn("curriculum", extend)
 
 
+class TestBaseProtected(unittest.TestCase):
+    """A reply may re-weight and re-map a base criterion, never rewrite it."""
+
+    def check(self, override):
+        child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_override": {"arpah.merit": override}}
+        return dc.extends_check("agencies/arpa-h.yaml")(child)
+
+    def test_weight_and_mapping_changes_pass(self):
+        self.assertEqual(self.check({"max": 20, "points_basis": "ours"}), [])
+        self.assertEqual(self.check({"sections": ["4.1", "4.2"]}), [])
+        self.assertEqual(self.check({"max": 20, "source": "q", "points_basis": "published",
+                                     "attachment_based": True}), [])
+
+    def test_rewriting_a_base_criterion_is_refused(self):
+        for field in ("look_for", "name", "group", "id"):
+            problems = self.check({field: "new text"})
+            self.assertEqual(len(problems), 1, field)
+            self.assertIn(f"`{field}`", problems[0])
+            self.assertIn("arpah.merit", problems[0])
+
+    def test_replacing_a_whole_base_group_is_refused(self):
+        child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_drop": [{"id": "arpah.merit", "drop_reason": "divided"}],
+                 "criteria": [{"name": "TA1", "max": 50, "look_for": "x", "section": "*",
+                               "group": "Criterion 1: Overall Scientific and Technical Merit"}]}
+        problems = dc.extends_check("agencies/arpa-h.yaml")(child)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("arpah.merit", problems[0])
+        self.assertIn("beside", problems[0])
+
+    def test_dropping_one_of_several_in_a_group_passes(self):
+        child = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_drop": [{"id": "nsf.im-resources", "drop_reason": "scored elsewhere"}],
+                 "criteria": [{"name": "New", "max": 5, "look_for": "x", "section": "*",
+                               "group": "Intellectual Merit"}]}
+        self.assertEqual(dc.extends_check("agencies/nsf.yaml")(child), [])
+
+    def test_dropping_a_group_without_refilling_it_passes(self):
+        child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_drop": [{"id": "arpah.contribution", "drop_reason": "scored elsewhere"}]}
+        self.assertEqual(dc.extends_check("agencies/arpa-h.yaml")(child), [])
+
+    def test_max_below_one_is_refused(self):
+        self.assertEqual(len(self.check({"max": 0})), 1)
+        self.assertIn("at least 1", self.check({"max": 0})[0])
+
+
 class TestDropsFlagged(unittest.TestCase):
     CHILD = ("extends: agencies/nih-research.yaml\nname: C\nrfa_context: X.\n"
              "criteria_drop:\n"
@@ -1331,15 +1379,16 @@ class TestMapWithSections(unittest.TestCase):
             self.assertIn('`section: "*"`', flat)
             self.assertNotIn("its own criterion and section", flat)
 
-    def test_extend_prompt_divides_base_criteria(self):
+    def test_extend_prompt_keeps_base_criteria_whole(self):
         _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
         flat = " ".join(extend.split())
-        self.assertIn("Divide a broad base criterion into sub-criteria", flat)
-        self.assertIn('"divided into sub-criteria"', flat)
-        self.assertIn("their points sum to it", flat)
-        self.assertIn("compare the sum of its sub-criteria", flat)
+        self.assertIn("Add sub-criteria beside a broad base criterion", flat)
+        self.assertNotIn("divided into sub-criteria", flat)
+        self.assertNotIn("or `look_for`", flat)
+        self.assertIn("never its `look_for`", flat)
+        self.assertIn("compare the base criterion and its sub-criteria together", flat)
 
-    def _divided(self, shares):
+    def _shared(self, base_max, shares):
         crits = "".join(
             f"""  - section: "*"
     name: "Merit part {i}"
@@ -1350,19 +1399,18 @@ class TestMapWithSections(unittest.TestCase):
     points_basis: ours
 """ for i, m in enumerate(shares))
         text = ("extends: agencies/arpa-h.yaml\nname: t\n"
-                "criteria_drop:\n  - id: arpah.merit\n"
-                "    drop_reason: \"divided into sub-criteria\"\n"
+                f"criteria_override:\n  arpah.merit:\n    max: {base_max}\n"
                 "criteria:\n" + crits)
         cfg = cl.resolve_extends(yaml.safe_load(text))
         return dc.check_config(cfg)
 
-    def test_divided_criterion_keeps_its_group_total(self):
-        errors, warnings = self._divided([20, 18, 12])
+    def test_shared_criterion_keeps_its_group_total(self):
+        errors, warnings = self._shared(10, [16, 14, 10])
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
-    def test_divided_criterion_short_of_its_points_warns(self):
-        errors, warnings = self._divided([20, 18, 10])
+    def test_shared_criterion_short_of_its_points_warns(self):
+        errors, warnings = self._shared(10, [16, 14, 8])
         self.assertEqual(errors, [])
         self.assertTrue(any("Overall Scientific" in w and "sum to 48" in w
                             for w in warnings), warnings)

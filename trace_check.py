@@ -295,6 +295,10 @@ def check_trace(child, solicitation_text):
                 if name not in lst:
                     lst.append(name)
 
+    # Every drop is listed for a person, even one whose quote is found: a found
+    # quote shows only that the passage exists, not that it says the sponsor's
+    # standing criterion does not apply, and a dropped base criterion takes its
+    # reviewed look_for out of every review of the proposal.
     for d in child.get("criteria_drop") or []:
         if not isinstance(d, dict):
             continue
@@ -303,10 +307,9 @@ def check_trace(child, solicitation_text):
             quotes = src if isinstance(src, list) else [src]
             if not all(isinstance(q, str) and _found(q, norms) for q in quotes):
                 res.errors.append(f"drop {d.get('id')}: source quote not found in the solicitation")
-                res.unverified_drops.append(str(d.get("id")))
         elif not d.get("drop_reason"):
             res.errors.append(f"drop {d.get('id')}: needs a source or a drop_reason")
-            res.unverified_drops.append(str(d.get("id")))
+        res.unverified_drops.append(str(d.get("id")))
     check_keywords(child, norms, res)
     check_context(child, norms, res)
     return res
