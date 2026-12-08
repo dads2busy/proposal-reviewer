@@ -15,8 +15,9 @@ import yaml
 # quote_found against pdftotext -layout text. Correct quotes passed 37 of 40 at gaps 0, 1,
 # 2 and 3, and wrong quotes passed 0 of 40; at gap 6, 6 wrong quotes passed (5-word
 # omissions). Gaps 0 to 3 tie on that data; 3 is the smallest that keeps the unit
-# fixtures (an inline 3-token header, a 2-token skip). Known misses: a table cell that
-# -layout interleaves with its neighbour column (Sloan), a running header over 120
+# fixtures (an inline 3-token header, a 2-token skip). A table cell that -layout
+# interleaves with its neighbour column is matched through read_columns (added
+# 2026-12-08). Known misses: a running header over 120
 # characters (a long Chrome print title, NSF), and a Chrome print title that mentions
 # criteria or points (NIH), which strip_page_furniture keeps. All become `trace: unverified`.
 MAX_GAP = 3
@@ -116,6 +117,60 @@ def strip_page_furniture(text):
                 and not (furniture_candidate(ln) and seen.get(key(ln), 0) >= 3)]
         out.append("\n".join(keep))
     return "\f".join(out)
+
+
+MIN_TABLE_LINES = 3
+MIN_GUTTER = 2
+
+
+def read_columns(text):
+    """`text` with side-by-side columns read one after another.
+
+    pdftotext -layout keeps a table's cells side by side, so a cell's text reaches
+    the matcher interleaved line by line with its neighbours'. In each block of at
+    least MIN_TABLE_LINES consecutive non-blank lines, a gutter is a run of at least
+    MIN_GUTTER character positions that are blank on every line of the block, with
+    text on both sides. A block with gutters is cut at them and each column is read
+    top to bottom; a block without one (prose) is left as it is. Only the order of
+    the text changes, so a quote still has to match the solicitation's own words."""
+    pages = []
+    for page in text.split("\f"):
+        lines, out, block = page.split("\n"), [], []
+
+        def flush():
+            out.extend(_columns(block) if len(block) >= MIN_TABLE_LINES else block)
+            block.clear()
+
+        for ln in lines:
+            if ln.strip():
+                block.append(ln.rstrip())
+            else:
+                flush()
+                out.append(ln)
+        flush()
+        pages.append("\n".join(out))
+    return "\f".join(pages)
+
+
+def _columns(block):
+    width = max(len(ln) for ln in block)
+    blank = [all(i >= len(ln) or ln[i] == " " for ln in block) for i in range(width)]
+    used = [i for i, b in enumerate(blank) if not b]
+    cuts, run = [], 0
+    for i in range(used[0], used[-1] + 1):
+        if blank[i]:
+            run += 1
+        else:
+            if run >= MIN_GUTTER:
+                cuts.append(i)
+            run = 0
+    if not cuts:
+        return block
+    bounds = [0] + cuts + [width]
+    out = []
+    for a, b in zip(bounds, bounds[1:]):
+        out.extend(ln[a:b].strip() for ln in block if ln[a:b].strip())
+    return out
 
 
 @dataclass
@@ -244,6 +299,9 @@ def _has_number(n, text):
 def check_trace(child, solicitation_text):
     body = strip_page_furniture(solicitation_text)
     norms = (normalize(body), normalize(body, keep_line_hyphens=True))
+    cols = read_columns(body)
+    if cols != body:    # tables, read column by column
+        norms += (normalize(cols), normalize(cols, keep_line_hyphens=True))
     res = TraceResult()
     items = [(c.get("name", "?"), c, True) for c in child.get("criteria") or []]
     for cid, fields in (child.get("criteria_override") or {}).items():

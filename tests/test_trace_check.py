@@ -416,3 +416,71 @@ class TestContextTrace(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TABLE = """\
+The following tables present the program milestones and metrics.
+
+Table 1: Program Milestones
+                 Phase I                        Phase II                        Phase III
+
+ System-Level    Domain-Driven Design           Cross-team interface            Transition plan delivered; at
+                 workshop completed;            speciﬁcation updated            least one sustained
+                 shared interface               based on Phase I learnings;     partnership or adoption
+                 speciﬁcation published.        all teams conﬁrm                path established. Cross-
+                 Initial walking skeleton       interoperability test plan.     team interoperability
+                 demonstration within each      Closed-loop operation with      demonstrated end-to-end;
+                 team (TA2 proposes             measurable improvement in       external researchers (not on
+                 experiment → TA3               TA1 predictive performance      performer teams) use IGoR
+
+The program will hold reviews twice a year. Teams should plan for travel and for
+the preparation of materials that the reviewers ask for in advance of each review.
+"""
+
+
+class TestTableColumns(unittest.TestCase):
+    """A table that pdftotext -layout lays out in side-by-side columns: a cell's
+    text is interleaved line by line with its neighbours'."""
+
+    def check(self, quote):
+        child = {"criteria": [crit(source=quote, points_basis="ours")]}
+        return tc.check_trace(child, TABLE)
+
+    def test_quote_from_a_cell_is_found(self):
+        r = self.check("Transition plan delivered; at least one sustained partnership "
+                       "or adoption path established.")
+        self.assertEqual(r.unverified, [])
+
+    def test_quote_from_a_middle_cell_is_found(self):
+        r = self.check("Cross-team interface specification updated based on Phase I "
+                       "learnings; all teams confirm interoperability test plan.")
+        self.assertEqual(r.unverified, [])
+
+    def test_words_mixed_from_two_columns_are_not_found(self):
+        r = self.check("Transition plan delivered; at least one sustained workshop "
+                       "completed; shared interface specification published.")
+        self.assertEqual(r.unverified, ["Significance"])
+
+    def test_altered_cell_quote_is_not_found(self):
+        r = self.check("Transition plan delivered; at least two sustained partnerships "
+                       "or adoption paths established.")
+        self.assertEqual(r.unverified, ["Significance"])
+
+    def test_prose_is_read_as_before(self):
+        self.assertEqual(tc.read_columns("The program will hold reviews twice a year.\n"
+                                         "Teams should plan for travel."),
+                         "The program will hold reviews twice a year.\n"
+                         "Teams should plan for travel.")
+        r = self.check("Teams should plan for travel and for the preparation of materials "
+                       "that the reviewers ask for")
+        self.assertEqual(r.unverified, [])
+
+    def test_two_line_block_is_left_alone(self):
+        text = "Alpha beta    gamma delta\nEpsilon zeta  eta theta"
+        self.assertEqual(tc.read_columns(text), text)
+
+    def test_keyword_in_a_cell_is_found(self):
+        child = {"criteria": [crit()],
+                 "keywords": [{"pattern": "adoption path established", "label": "x"}]}
+        r = tc.check_trace(child, TEXT + "\n\n" + TABLE)
+        self.assertFalse(any("adoption path" in e for e in r.errors), r.errors)
