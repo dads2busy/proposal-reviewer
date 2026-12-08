@@ -26,8 +26,10 @@
 # QUOTES. Each `source` is a run of words found in the ISOs above (TIGAR's PDF drops
 # its "fi" ligatures in extraction, so the merit quote does not trace there). The
 # program adds to each criterion: named key personnel and expertise (Criterion 2),
-# and in GIVE the IP-rights sentence moves from Criterion 1 to Criterion 3. Put such
-# additions in the solicitation config's `criteria_override` look_for.
+# and in GIVE the IP-rights sentence moves from Criterion 1 to Criterion 3. Each ISO
+# also states program requirements (technical areas, phase targets, named roles) that
+# reviewers judge under these criteria. A solicitation config divides each criterion
+# into sub-criteria for them, in the criterion's group, sharing out its points.
 #
 # SECTION MAPPING. ARPA-H's Technical and Management Proposal outline differs by
 # program (the office-wide template has four sections, IGoR's Appendix C.1 nine, AIR's

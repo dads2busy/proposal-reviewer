@@ -193,7 +193,12 @@ Ollama model instead.
      of changed criteria, "Trace check failures", "Weights we chose" (the
      weights the model picked because the solicitation gave no points), "Program
      context sources" and "Base criteria dropped". Check each against the
-     solicitation.
+     solicitation. When the solicitation states specific requirements, such as
+     technical areas or performance targets, the model divides the base
+     criterion they fall under into one sub-criterion per requirement, in the
+     same group, with the base criterion's points shared out among them. The
+     notes list each divided criterion with its sub-criteria; check that each
+     requirement has one and that the points follow the solicitation's emphasis.
    - Without a base, check the notes' full table of criteria and point values
      against the solicitation, and read the `check:` lines, such as point totals
      that do not add up.

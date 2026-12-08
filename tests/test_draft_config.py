@@ -1203,6 +1203,42 @@ class TestMapWithSections(unittest.TestCase):
             self.assertIn('`section: "*"`', flat)
             self.assertNotIn("its own criterion and section", flat)
 
+    def test_extend_prompt_divides_base_criteria(self):
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(extend.split())
+        self.assertIn("Divide a broad base criterion into sub-criteria", flat)
+        self.assertIn('"divided into sub-criteria"', flat)
+        self.assertIn("their points sum to it", flat)
+        self.assertIn("compare the sum of its sub-criteria", flat)
+
+    def _divided(self, shares):
+        crits = "".join(
+            f"""  - section: "*"
+    name: "Merit part {i}"
+    max: {m}
+    group: "Criterion 1: Overall Scientific and Technical Merit"
+    look_for: "x"
+    source: "q"
+    points_basis: ours
+""" for i, m in enumerate(shares))
+        text = ("extends: agencies/arpa-h.yaml\nname: t\n"
+                "criteria_drop:\n  - id: arpah.merit\n"
+                "    drop_reason: \"divided into sub-criteria\"\n"
+                "criteria:\n" + crits)
+        cfg = cl.resolve_extends(yaml.safe_load(text))
+        return dc.check_config(cfg)
+
+    def test_divided_criterion_keeps_its_group_total(self):
+        errors, warnings = self._divided([20, 18, 12])
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_divided_criterion_short_of_its_points_warns(self):
+        errors, warnings = self._divided([20, 18, 10])
+        self.assertEqual(errors, [])
+        self.assertTrue(any("Overall Scientific" in w and "sum to 48" in w
+                            for w in warnings), warnings)
+
     def test_revise_prompt_is_short(self):
         _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
         flat = " ".join(revise.split())

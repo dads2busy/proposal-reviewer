@@ -222,8 +222,9 @@ a `name`, and it holds only what differs from the base. Rules:
    everything after it from the models: a criterion the solicitation scores from
    an appendix there cannot be reviewed, so list it in your notes under "Not
    reviewed" instead of adding it. Drop a criterion only when the
-   solicitation says it does not apply or is scored elsewhere. A criterion that
-   reviewers consider but that receives no separate score still applies; keep it.
+   solicitation says it does not apply or is scored elsewhere, or when you divide
+   it into sub-criteria under rule 5. A criterion that reviewers consider but that
+   receives no separate score still applies; keep it.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
    with the usual keys (`section`, `name`, `max`, `look_for`, `group`). Some solicitations list criteria that receive no score of their
    own but count toward the overall evaluation ("unscored criteria"). Keep those
@@ -232,20 +233,40 @@ a `name`, and it holds only what differs from the base. Rules:
    quote them like any other. Leave out those judged from a separate document,
    such as the budget, and any on the writing or presentation of the application,
    and say in your notes which you left out.
-5. **Quote your source.** Every criterion you write, and every override that changes
+5. **Divide a broad base criterion into sub-criteria.** A base criterion holds
+   only what this sponsor asks in every solicitation. When this solicitation
+   states specific requirements that reviewers judge under it, such as technical
+   areas, performance targets, phase milestones, named roles or deliverables,
+   replace the base criterion with one sub-criterion per requirement:
+   - drop it under `criteria_drop` with `{id, drop_reason}`, the reason being
+     "divided into sub-criteria";
+   - add each sub-criterion under `criteria`, in the base criterion's `group`,
+     with a `look_for` that names what this solicitation asks for in that
+     requirement, word for word where it gives figures or names;
+   - share the base criterion's `max` out among them, so that their points sum
+     to it and the group's total in `section_totals` stays the same. Give more
+     points to a requirement the solicitation stresses. Use `points_basis: ours`
+     unless the solicitation publishes points for the part;
+   - keep one sub-criterion for whatever the base criterion asks that no
+     requirement covers, so that nothing the base judged is lost.
+
+   A requirement needs its own sub-criterion when a reviewer could find it
+   missing while the rest of the criterion is met. Leave a base criterion whole
+   when the solicitation adds nothing specific to it.
+6. **Quote your source.** Every criterion you write, and every override that changes
    more than `section` or `group`, carries `source`: 8 to 60 words copied word for
    word from the solicitation. Do not paraphrase.
-6. **State where the points come from.** Each of those also carries `points_basis`:
+7. **State where the points come from.** Each of those also carries `points_basis`:
    `published` (the `max` appears in the quote), `split` (one published figure
    divided among several criteria; add `parent`, the solicitation's name for that
    criterion, and make the parts sum to a figure that appears in each quote), or
    `ours` (the solicitation gives no points and the weight is yours).
-7. **Map sections.** Use the numbers in the outline the solicitation requires. A
+8. **Map sections.** Use the numbers in the outline the solicitation requires. A
    criterion that spans several parts of the outline lists them in `sections`, as
    `sections: ["4.1", "4.2"]`, and needs a `group`. Use `section: "*"` only for
    criteria that span the whole proposal. A draft is not attached; the mapping
    will be corrected from a dry run.
-8. Add `keywords` and `required_elements` only for requirements this solicitation
+9. Add `keywords` and `required_elements` only for requirements this solicitation
    states and the base does not already cover. A keyword must be a phrase that a
    compliant proposal itself contains, not an instruction to applicants such as
    "list five keywords", and not a topic word that only some proposals would use.
@@ -257,7 +278,7 @@ a `name`, and it holds only what differs from the base. Rules:
    include; leave out conditional items ("if applicable", "as appropriate") and
    mention them in your notes. Do not set `models` or `providers`; the base
    supplies them.
-9. **Describe the program.** Write `rfa_context`: one or two paragraphs on this
+10. **Describe the program.** Write `rfa_context`: one or two paragraphs on this
    program's goals, scope and what it does not fund, in plain language. Every
    statement must come from the solicitation; if it does not say what the program
    excludes, leave that out. Take it from the program description, eligibility
@@ -270,13 +291,15 @@ a `name`, and it holds only what differs from the base. Rules:
    as `says`, copied from `rfa_context`, with `source`, a quote of 5 to 60 words
    copied word for word from the passage it rests on. Make each statement no
    broader than its quote: if the quote is about one topic area, say so.
-10. **Follow the solicitation's ranking.** When you choose a weight
+11. **Follow the solicitation's ranking.** When you choose a weight
    (`points_basis: ours`) and the solicitation ranks its criteria, for example
    "listed in descending order of importance", a criterion ranked lower never
    gets more points than one ranked higher. A criterion the solicitation
    describes as equal in significance to another gets the same points as that
-   criterion has, or would have if the base scored it.
-11. **Keep the totals right.** The base's `total_points` and `section_totals` carry
+   criterion has, or would have if the base scored it. The ranking compares
+   criteria as the solicitation lists them: when you divide one into
+   sub-criteria, compare the sum of its sub-criteria, not each one.
+12. **Keep the totals right.** The base's `total_points` and `section_totals` carry
    over, and a value you set replaces the base's wholesale. When you add, drop or
    re-weight criteria, set `total_points` to the new sum. If you set
    `section_totals`, repeat the entry of every base group, with its new total, and
@@ -321,6 +344,8 @@ Put the config in a single ```yaml code block. After it, give me:
 
 - a table of every criterion you added or changed, with its `max`, its `section`,
   and the page or paragraph of the solicitation it came from;
+- for each base criterion you divided, its sub-criteria and their points, and the
+  requirement in the solicitation each one checks;
 - a list of anything in the solicitation you were unsure how to encode;
 - a list of each funding condition or award term you left out of
   `rfa_context`, one line each, in the solicitation's words where it is short.
