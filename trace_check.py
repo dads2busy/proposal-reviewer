@@ -31,10 +31,13 @@ _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
                          "–": "-", "—": "-", "−": "-"})
 
 
-def normalize(text):
+def normalize(text, keep_line_hyphens=False):
+    """Casefolded text with whitespace collapsed. A hyphen at a line break is
+    taken as a word broken across the line ("pro-\nposal") unless
+    `keep_line_hyphens`, which keeps it for a compound ("high-\nquality")."""
     text = unicodedata.normalize("NFKC", text)
     text = text.replace("­", "")
-    text = re.sub(r"-\n\s*", "", text)
+    text = re.sub(r"-\n\s*", "-" if keep_line_hyphens else "", text)
     text = text.translate(_QUOTES).replace(" ", " ")
     return re.sub(r"\s+", " ", text.casefold()).strip()
 
@@ -135,7 +138,57 @@ def _flat(text):
     return " ".join(re.findall(r"[a-z0-9]+", normalize(text)))
 
 
-def check_context(child, norm, res):
+MAX_QUOTES = 3
+
+
+def _found(quote, norms):
+    """quote_found against any of the solicitation's normalized forms."""
+    return any(quote_found(quote, n) for n in norms)
+
+
+def _sentences_found_apart(quote, norms):
+    """True when a quote not found as one passage is made of sentences that are
+    each in the solicitation: passages joined from different places."""
+    pieces = [s for s in re.split(r"(?<=[.;:])\s+|\s*\u2022\s*", quote)
+              if len(s.split()) >= 4]
+    return len(pieces) >= 2 and all(_found(s, norms) for s in pieces)
+
+
+def source_problems(src, norms, min_words=MIN_WORDS):
+    """Problems with a `source`: one quote, or a list of up to MAX_QUOTES quotes
+    when the text rests on passages in different places. Each quote must be
+    `min_words` to MAX_WORDS long and found in the solicitation."""
+    single = isinstance(src, str)
+    quotes = [src] if single else src
+    if (not isinstance(quotes, list) or not quotes
+            or any(not isinstance(q, str) or not q.strip() for q in quotes)):
+        return ["no source quote"]
+    if len(quotes) > MAX_QUOTES:
+        return [f"source gives {len(quotes)} quotes; give at most {MAX_QUOTES} quotes"]
+    problems = []
+    for i, q in enumerate(quotes, 1):
+        tag = "source" if single else f"source quote {i} of {len(quotes)}"
+        n = len(q.split())
+        if not min_words <= n <= MAX_WORDS:
+            problems.append(f"{tag} is {n} words; it must be {min_words} to {MAX_WORDS}")
+        elif not _found(q, norms):
+            if single:
+                msg = "source quote not found in the solicitation"
+                if _sentences_found_apart(q, norms):
+                    msg += ("; its sentences are in the solicitation but not next to "
+                            "each other, so give them as a list of quotes")
+            else:
+                msg = f"{tag} not found in the solicitation"
+            problems.append(msg)
+    return problems
+
+
+def source_text(src):
+    """A `source` as one string, for finding a number in it."""
+    return "\n".join(src) if isinstance(src, list) else str(src or "")
+
+
+def check_context(child, norms, res):
     """Each statement of the child's own `rfa_context` must be one `says` entry
     of `rfa_context_sources`, with a `source` quote found in the solicitation.
 
@@ -165,16 +218,9 @@ def check_context(child, norm, res):
                 remaining = remaining.replace(flat, " ", 1)
             else:
                 problems.append("its `says` text is not in rfa_context")
-        if not isinstance(src, str) or not src.strip():
-            problems.append("no source quote")
-        else:
-            n = len(src.split())
-            if not MIN_CONTEXT_WORDS <= n <= MAX_WORDS:
-                problems.append(f"source is {n} words; it must be "
-                                f"{MIN_CONTEXT_WORDS} to {MAX_WORDS}")
-            elif not quote_found(src, norm):
-                problems.append("source quote not found in the solicitation")
-        res.context_sources.append((str(says or ""), str(src or "")))
+        problems += source_problems(src, norms, MIN_CONTEXT_WORDS)
+        res.context_sources.append((str(says or ""),
+                                    src if isinstance(src, list) else str(src or "")))
         if problems:
             res.errors.append(f"rfa_context {label}: " + "; ".join(problems))
             res.unverified_context.append(label)
@@ -196,7 +242,8 @@ def _has_number(n, text):
 
 
 def check_trace(child, solicitation_text):
-    norm = normalize(strip_page_furniture(solicitation_text))
+    body = strip_page_furniture(solicitation_text)
+    norms = (normalize(body), normalize(body, keep_line_hyphens=True))
     res = TraceResult()
     items = [(c.get("name", "?"), c, True) for c in child.get("criteria") or []]
     for cid, fields in (child.get("criteria_override") or {}).items():
@@ -214,14 +261,8 @@ def check_trace(child, solicitation_text):
             res.errors.append(f"{name}: {msg}")
 
         src = c.get("source")
-        if not isinstance(src, str) or not src.strip():
-            err("no source quote")
-        else:
-            n = len(src.split())
-            if not MIN_WORDS <= n <= MAX_WORDS:
-                err(f"source is {n} words; it must be {MIN_WORDS} to {MAX_WORDS}")
-            elif not quote_found(src, norm):
-                err("source quote not found in the solicitation")
+        for problem in source_problems(src, norms):
+            err(problem)
         basis = c.get("points_basis")
         if basis is None:
             if is_new or "max" in c:
@@ -229,7 +270,7 @@ def check_trace(child, solicitation_text):
         elif basis not in BASES:
             err(f"points_basis {basis!r} is not one of {', '.join(BASES)}")
         elif basis == "published":
-            if "max" in c and isinstance(src, str) and not _has_number(c["max"], src):
+            if "max" in c and src and not _has_number(c["max"], source_text(src)):
                 err(f"max {_num(c['max'])} does not appear in the source")
         elif basis == "split":
             if not c.get("parent"):
@@ -247,7 +288,7 @@ def check_trace(child, solicitation_text):
         total = sum(c["max"] for _, c in members)
         for name, c in members:
             src = c.get("source")
-            if isinstance(src, str) and not _has_number(total, src):
+            if src and not _has_number(total, source_text(src)):
                 res.errors.append(f"{name}: parts of {parent!r} sum to {_num(total)}, "
                                   "which does not appear in the source")
                 lst = res.unverified if is_new_by_name.get(name) else res.unverified_overrides
@@ -259,18 +300,19 @@ def check_trace(child, solicitation_text):
             continue
         src = d.get("source")
         if src:
-            if not quote_found(src, norm):
+            quotes = src if isinstance(src, list) else [src]
+            if not all(isinstance(q, str) and _found(q, norms) for q in quotes):
                 res.errors.append(f"drop {d.get('id')}: source quote not found in the solicitation")
                 res.unverified_drops.append(str(d.get("id")))
         elif not d.get("drop_reason"):
             res.errors.append(f"drop {d.get('id')}: needs a source or a drop_reason")
             res.unverified_drops.append(str(d.get("id")))
-    check_keywords(child, norm, res)
-    check_context(child, norm, res)
+    check_keywords(child, norms, res)
+    check_context(child, norms, res)
     return res
 
 
-def check_keywords(child, norm, res):
+def check_keywords(child, norms, res):
     """Each of the child's own keyword patterns must match the solicitation, so
     that a keyword names something the solicitation asks for, in its words,
     rather than a label the model made up."""
@@ -279,7 +321,7 @@ def check_keywords(child, norm, res):
             continue
         pat = kw["pattern"]
         try:
-            hit = re.search(pat, norm, re.IGNORECASE)
+            hit = any(re.search(pat, n, re.IGNORECASE) for n in norms)
         except re.error as e:
             res.errors.append(f"keyword {pat!r}: not a valid regex ({e})")
             continue

@@ -1032,7 +1032,8 @@ def criteria_drops(text):
     for d in parsed.get("criteria_drop") or []:
         if isinstance(d, dict):
             out.append((str(d.get("id")),
-                        str(d.get("source") or d.get("drop_reason") or "")))
+                        trace_check.source_text(d.get("source")).replace("\n", " / ")
+                        or str(d.get("drop_reason") or "")))
     return out
 
 
@@ -1050,7 +1051,9 @@ def write_outputs(out, text, notes, model, trace=None):
         body += ("\n## Program context sources\n\n"
                  "Check that each statement stays within its quote; the trace check "
                  "confirms only that the quote is in the solicitation.\n\n"
-                 + "\n".join(f"- {says}\n  > {src}"
+                 + "\n".join(f"- {says}\n" + "\n".join(
+                                  f"  > {q}" for q in (src if isinstance(src, list)
+                                                       else [src]))
                               for says, src in trace.context_sources) + "\n")
     drops = criteria_drops(text)
     if drops:

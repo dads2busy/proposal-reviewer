@@ -109,8 +109,10 @@ Rules:
    the solicitation. Take it from the program description, eligibility and review
    sections. Under `rfa_context_sources`, give each statement of `rfa_context` as
    `says`, copied from `rfa_context`, with `source`, a quote of 5 to 60 words
-   copied word for word from the passage it rests on. Make each statement no
-   broader than its quote: if the quote is about one topic area, say so. Leave out funding conditions and award terms, such as policy
+   copied word for word from the passage it rests on, or a list of up to three
+   such quotes when it rests on passages in different places. Make each
+   statement no broader than its quotes: if a quote is about one topic area,
+   say so. Leave out funding conditions and award terms, such as policy
    restrictions on what an award may fund or post-award requirements, and list
    them in your notes instead: the reviewing models read `rfa_context` with every
    criterion, and these are not review criteria.
@@ -129,9 +131,13 @@ Rules:
 
 13. **Quote your source.** Every criterion carries `source`, a quote of 8 to 60
     words copied word for word from the solicitation, from the passage that
-    states the criterion or its points. Do not paraphrase.
+    states the criterion or its points. Do not paraphrase. When a criterion rests
+    on passages in different places, give `source` as a list of up to three
+    quotes, one per passage, each copied word for word. Never join passages into
+    one quote: the script looks each quote up as one continuous passage.
 14. **State where the points come from.** Every criterion carries `points_basis`:
-    `published` if its `max` appears in the quote (a `%` after the number counts),
+    `published` if its `max` appears in the quote, or in one of its quotes (a `%`
+    after the number counts),
     `split` if the solicitation gives one figure for several criteria you made from
     it (add `parent`, the solicitation's name for that criterion, and make the
     parts sum to the figure, which must appear in each quote), or `ours` if the
@@ -260,9 +266,12 @@ a `name`, and it holds only what differs from the base. Rules:
    when the solicitation adds nothing specific to it.
 6. **Quote your source.** Every criterion you write, and every override that changes
    more than `section` or `group`, carries `source`: 8 to 60 words copied word for
-   word from the solicitation. Do not paraphrase.
+   word from the solicitation. Do not paraphrase. When it rests on passages in
+   different places, give `source` as a list of up to three quotes, one per
+   passage, each copied word for word. Never join passages into one quote: the
+   script looks each quote up as one continuous passage.
 7. **State where the points come from.** Each of those also carries `points_basis`:
-   `published` (the `max` appears in the quote), `split` (one published figure
+   `published` (the `max` appears in a quote), `split` (one published figure
    divided among several criteria; add `parent`, the solicitation's name for that
    criterion, and make the parts sum to a figure that appears in each quote), or
    `ours` (the solicitation gives no points and the weight is yours).
@@ -301,8 +310,10 @@ a `name`, and it holds only what differs from the base. Rules:
    the base's sponsor framing. Write it even when the solicitation adds no
    criteria. Under `rfa_context_sources`, give each statement of `rfa_context`
    as `says`, copied from `rfa_context`, with `source`, a quote of 5 to 60 words
-   copied word for word from the passage it rests on. Make each statement no
-   broader than its quote: if the quote is about one topic area, say so.
+   copied word for word from the passage it rests on, or a list of up to three
+   such quotes when it rests on passages in different places. Make each
+   statement no broader than its quotes: if a quote is about one topic area,
+   say so.
 11. **Follow the solicitation's ranking.** When you choose a weight
    (`points_basis: ours`) and the solicitation ranks its criteria, for example
    "listed in descending order of importance", a criterion ranked lower never

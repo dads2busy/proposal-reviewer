@@ -254,6 +254,73 @@ BES_SRC = ("The Basic Energy Sciences program will not support applications with
            "primary goal of engineering development")
 
 
+class TestQuoteForms(unittest.TestCase):
+    # Two passages on different pages, and a compound broken across a line.
+    SOL = ("Proposals should identify the individual responsible for day-to-day "
+           "project management and reporting across the whole program. "
+           "Several unrelated sentences sit between the two passages here, about "
+           "budgets, deadlines and the format of the cover page for the volume. "
+           "This individual should have experience managing large multi-team "
+           "efforts and a suitable level of effort (worth 12 points). "
+           "TA4 will return high-\nquality data and metadata to every team that asks.")
+    P1 = ("Proposals should identify the individual responsible for day-to-day "
+          "project management and reporting")
+    P2 = ("This individual should have experience managing large multi-team "
+          "efforts and a suitable level of effort")
+
+    def check(self, src, **kw):
+        c = crit(name="PM", source=src, points_basis="ours", max=12)
+        c.update(kw)
+        return tc.check_trace({"criteria": [c]}, self.SOL)
+
+    def test_compound_broken_at_a_line_is_found(self):
+        r = self.check("TA4 will return high-quality data and metadata to every team")
+        self.assertEqual(r.errors, [])
+
+    def test_word_broken_at_a_line_is_still_found(self):
+        self.assertTrue(tc.quote_found(
+            "The proposal must describe the final plan",
+            tc.normalize("The pro-\nposal must describe the final plan")))
+
+    def test_list_of_verbatim_quotes_passes(self):
+        self.assertEqual(self.check([self.P1, self.P2]).errors, [])
+
+    def test_list_names_the_quote_not_found(self):
+        r = self.check([self.P1, "This individual must hold a doctorate in "
+                                 "computer science from any university"])
+        self.assertEqual(r.unverified, ["PM"])
+        self.assertEqual(len(r.errors), 1)
+        self.assertIn("source quote 2 of 2 not found in the solicitation", r.errors[0])
+
+    def test_each_quote_in_a_list_is_length_checked(self):
+        r = self.check([self.P1, "too short"])
+        self.assertIn("source quote 2 of 2 is 2 words", r.errors[0])
+
+    def test_more_than_three_quotes_is_an_error(self):
+        r = self.check([self.P1] * 4)
+        self.assertIn("at most 3 quotes", r.errors[0])
+
+    def test_joined_passages_get_a_hint(self):
+        r = self.check(self.P1 + ". " + self.P2 + ".")
+        self.assertEqual(len(r.errors), 1)
+        self.assertIn("source quote not found in the solicitation", r.errors[0])
+        self.assertIn("give them as a list", r.errors[0])
+
+    def test_published_points_may_sit_in_any_quote(self):
+        r = self.check([self.P1, self.P2 + " (worth 12 points)"],
+                       points_basis="published")
+        self.assertEqual(r.errors, [])
+
+    def test_context_source_may_be_a_list(self):
+        child = {"rfa_context": "The program wants a named project manager.",
+                 "rfa_context_sources": [
+                     {"says": "The program wants a named project manager.",
+                      "source": [self.P1, self.P2]}]}
+        r = tc.check_trace(child, self.SOL)
+        self.assertEqual(r.errors, [])
+        self.assertEqual(r.unverified_context, [])
+
+
 class TestKeywordTrace(unittest.TestCase):
     SOL = ("Proposers must extend the twin to a second disease area by Phase III "
            "and release software under a commercial-friendly license. The team "

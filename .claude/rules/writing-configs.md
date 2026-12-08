@@ -30,9 +30,12 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 - Trace fields, written by `draft_config.py` and checked by `trace_check.py` against the
   solicitation (`check_trace`):
   - `source` (per criterion, also on a `criteria_override` that changes more than
-    `section`, `sections` or `group`): a verbatim quote of 8 to 60 words from the solicitation.
-    Ligatures, soft hyphens, line-break hyphenation and page headers inside the quote's
-    span are tolerated.
+    `section`, `sections` or `group`): a verbatim quote of 8 to 60 words from the solicitation,
+    or a list of up to three such quotes when the criterion rests on passages in
+    different places. Each quote is looked up as one continuous passage; a quote that
+    joins passages fails, and the retry message says so. Ligatures, soft hyphens,
+    line-break hyphenation (as a broken word or as a compound such as "high-quality")
+    and page headers inside the quote's span are tolerated.
   - `points_basis`: `published` (`max` appears in `source`, a `%` after it counts),
     `split` (the sponsor gives one figure for several criteria; each needs `parent`, and
     the criteria sharing a parent sum to a figure found in every one of their sources) or
@@ -52,7 +55,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     of these (`dropped: <id>`, `rfa_context: <entry>`) until a person checks them.
   - `rfa_context_sources` (on a drafted config's own `rfa_context`): a list of
     `{says, source}`, one per statement. `says` is the statement as written in
-    `rfa_context`; `source` is a 5-to-60-word verbatim quote it rests on (shorter
+    `rfa_context`; `source` is a 5-to-60-word verbatim quote it rests on, or a list of
+    up to three (shorter
     than a criterion's 8, since both the statement and the quote must match). Together the
     `says` entries must cover `rfa_context`. The check confirms each quote is in the
     solicitation, not that the statement stays within it; the notes list each pair

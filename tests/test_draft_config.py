@@ -446,6 +446,14 @@ class TestTraceInAsk(unittest.TestCase):
         self.assertIn("- Approach", body)
         self.assertNotIn("## Trace check failures", body)
 
+    def test_notes_show_each_quote_of_a_list(self):
+        trace = dc.trace_check.TraceResult(
+            context_sources=[("It wants a named manager.", ["first quote", "second quote"])])
+        with tempfile.TemporaryDirectory() as d:
+            np = dc.write_outputs(Path(d) / "c.yaml", GOOD, "", "m", trace)
+            body = np.read_text()
+        self.assertIn("- It wants a named manager.\n  > first quote\n  > second quote", body)
+
     def test_no_solicitation_text_skips_trace(self):
         chat = scripted([f"```yaml\n{GOOD}```"])
         _, _, _, trace = dc.ask_for_config(chat, "m", "PROMPT")
