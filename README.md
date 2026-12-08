@@ -256,6 +256,15 @@ Ollama model instead.
      the words ask for the item itself and not only its topic: "major technical
      risks identified" does not ask for alternative approaches.
 
+   The list and the audit reduce misses but do not remove them. In three IGoR
+   drafts on 2026-12-08, one list left out the solicitation's preference for
+   open-source licenses, so neither the config nor the notes mentioned it. The
+   audit's reasons are short and can be wrong: it called the template's "Goals
+   and Impact" and "Risk Mitigation/Contingency Plans and Alternative
+   Approaches" sections "submission format" in all three. Read every "Not
+   scored" item, whatever its reason, and compare the list with the
+   solicitation's own requirements.
+
    Add what is missing to a criterion's `look_for` by hand. The two calls take a
    few more minutes; `--no-requirements` skips them. `--revise` adds its notes
    after the drafting notes and keeps them.
