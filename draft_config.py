@@ -57,6 +57,8 @@ from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
                                criterion_sections, get_body, parse_sections,
                                resolve_group)
 
+UNGROUPED = "Ungrouped"
+
 REPO = Path(__file__).resolve().parent
 PROMPT_DOC = REPO / "docs" / "new-config-prompt.md"
 SCHEMA_DOC = REPO / ".claude" / "rules" / "writing-configs.md"
@@ -942,6 +944,28 @@ def fit_cap(text, proposal):
 PROTECTED_FIELDS = ("look_for", "name", "group", "id")
 
 
+def group_of(crit, section_groups):
+    """The group the engine scores `crit` under: its `group`, else the group its
+    section maps to in `section_groups`, else "Ungrouped"."""
+    try:
+        return resolve_group(crit, section_groups)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return crit.get("group") or UNGROUPED
+
+
+def _own_groups(parsed):
+    """(criterion, group) for each criterion the reply adds, its group resolved
+    against the merged config's `section_groups`."""
+    try:
+        merged = config_loader.resolve_extends(parsed)
+        sg = merged.get("section_groups") if isinstance(merged, dict) else None
+    except (config_loader.ConfigError, AttributeError, TypeError):
+        sg = parsed.get("section_groups") if isinstance(parsed, dict) else None
+    sg = sg if isinstance(sg, dict) else {}
+    return [(c, group_of(c, sg)) for c in (parsed.get("criteria") or [])
+            if isinstance(c, dict)]
+
+
 def _num_eq(a, b):
     try:
         return abs(float(a) - float(b)) < 1e-9
@@ -961,18 +985,19 @@ def points_problems(parsed, base_cfg):
       says `points_basis: published` (refused, for now, when its group also gets
       new criteria: whether the figure covers them is undecided); otherwise its
       `keep` when the reply adds
-      criteria to G and the base sets one; otherwise its base `max`. A base
-      criterion without `keep` in a group that gets new criteria is left to the
-      floor in base_protection_problems (a decision still open);
+      criteria to G and the base sets one; otherwise its base `max`;
     - G's total is the base's, less the base points of dropped criteria, plus
       the change from published figures, and the criteria in G must sum to it;
     - `section_totals` must give G that total, a group whose base criteria are
       all dropped must leave `section_totals`, and `total_points` must equal the
       sum of `section_totals`.
 
-    Groups the base does not have (a new group) must have criteria summing to
-    their `section_totals` entry; whether they may raise the total is still
-    open, so they may."""
+    A base group whose criteria have no `keep` takes no new criteria: the
+    solicitation's own criteria go in a new group, whose criteria must sum to
+    its `section_totals` entry, and which raises `total_points` by that entry.
+    Every added criterion must resolve to a group (its `group`, or its section
+    through `section_groups`), and every `section_totals` entry outside the base
+    must have criteria. Groups are resolved as the engine resolves them."""
     out = []
     base_totals = base_cfg.get("section_totals")
     if not isinstance(base_totals, dict):
@@ -985,13 +1010,15 @@ def points_problems(parsed, base_cfg):
              if isinstance(d, dict)}
     overrides = parsed.get("criteria_override")
     overrides = overrides if isinstance(overrides, dict) else {}
-    own = [c for c in parsed.get("criteria") or [] if isinstance(c, dict)]
+    own = _own_groups(parsed)
     totals = merged.get("section_totals") if isinstance(merged.get("section_totals"), dict) else {}
-    merged_crits = [c for c in merged.get("criteria") or [] if isinstance(c, dict)]
+    sg = merged.get("section_groups") if isinstance(merged.get("section_groups"), dict) else {}
+    merged_crits = [(c, group_of(c, sg)) for c in merged.get("criteria") or []
+                    if isinstance(c, dict)]
 
     def crit_sum(group):
         try:
-            return sum(float(c.get("max") or 0) for c in merged_crits if c.get("group") == group)
+            return sum(float(c.get("max") or 0) for c, g in merged_crits if g == group)
         except (TypeError, ValueError):
             return None
 
@@ -1001,7 +1028,15 @@ def points_problems(parsed, base_cfg):
             by_group.setdefault(c.get("group"), []).append(c)
     for group, base_crits in by_group.items():
         kept = [c for c in base_crits if str(c.get("id")) not in drops]
-        has_new = any(c.get("group") == group for c in own)
+        added = [c for c, g in own if g == group]
+        has_new = bool(added)
+        no_keep = has_new and kept and any(c.get("keep") is None for c in kept)
+        if no_keep:
+            names = ", ".join(repr(c.get("name")) for c in added)
+            out.append(f"{group!r}: the base sets no `keep` for its criteria, so add no "
+                       f"criteria to it; put this solicitation's own criteria ({names}) "
+                       "in a new group with its own section_totals entry (rule 5)")
+            has_new = False
         if not kept:
             # A group refilled with new criteria is refused in
             # base_protection_problems (keep the base criterion), so say
@@ -1035,6 +1070,8 @@ def points_problems(parsed, base_cfg):
                            "base's points, since the reply adds no criteria in "
                            f"{group!r}; change it only to a figure the solicitation "
                            "publishes, with `points_basis: published` and its quote")
+        if no_keep:
+            continue    # moving the added criteria out settles the group's sum
         got = crit_sum(group)
         if got is not None and not _num_eq(got, expected):
             out.append(f"{group!r}: its criteria sum to {_fmt(got)}, but the group has "
@@ -1046,11 +1083,28 @@ def points_problems(parsed, base_cfg):
                        f"points for it, not {totals[group]}")
         elif group not in totals:
             out.append(f"section_totals: add {group!r}: {_fmt(expected)}")
+    for c, g in own:
+        if g == UNGROUPED:
+            out.append(f"criterion {c.get('name')!r}: give it a `group`; a criterion "
+                       "the solicitation adds goes in a new group with its own "
+                       "section_totals entry")
+    new_groups = []
+    for _c, g in own:
+        if g not in by_group and g != UNGROUPED and g not in new_groups:
+            new_groups.append(g)
+    for g in new_groups:
+        if g not in totals:
+            got = crit_sum(g)
+            out.append(f"section_totals: add {g!r}: {_fmt(got) if got is not None else '?'}, "
+                       "the sum of its criteria; total_points rises by it")
     for group, val in totals.items():
         if group in by_group:
             continue
         got = crit_sum(group)
-        if got is not None and not _num_eq(got, val):
+        if not got:
+            out.append(f"section_totals {group!r}: no criterion is in this group; "
+                       "remove its entry")
+        elif not _num_eq(got, val):
             out.append(f"section_totals {group!r}: its criteria sum to {_fmt(got)}, "
                        f"not {val}")
     try:
@@ -1078,34 +1132,48 @@ def base_protection_problems(parsed, base_cfg=None):
     if isinstance(parsed, dict) and isinstance(base_cfg, dict):
         drops = {str(d.get("id")) for d in parsed.get("criteria_drop") or []
                  if isinstance(d, dict)}
-        new_groups = {c.get("group") for c in parsed.get("criteria") or []
-                      if isinstance(c, dict)}
+        new_groups = {g for _c, g in _own_groups(parsed)}
         by_group = {}
         for c in base_cfg.get("criteria") or []:
             if isinstance(c, dict):
-                by_group.setdefault(c.get("group"), []).append(str(c.get("id")))
-        for group, ids in by_group.items():
+                by_group.setdefault(c.get("group"), []).append(c)
+        for group, crits in by_group.items():
+            ids = [str(c.get("id")) for c in crits]
             if group in new_groups and all(i in drops for i in ids):
                 out.append(f"criteria_drop {', '.join(ids)}: the reply drops every base "
                            f"criterion in {group!r} and adds its own there. Keep the "
-                           "base criterion and add sub-criteria beside it, lowering "
-                           "its `max` with criteria_override (rule 5)")
+                           f"base criteria; {_how_to_add(crits)}")
         out += points_problems(parsed, base_cfg)
+    base_by_id = {str(c.get("id")): c for c in (base_cfg or {}).get("criteria") or []
+                  if isinstance(c, dict)} if isinstance(base_cfg, dict) else {}
     overrides = parsed.get("criteria_override") if isinstance(parsed, dict) else None
     for cid, ov in (overrides or {}).items() if isinstance(overrides, dict) else []:
         if not isinstance(ov, dict):
             continue
+        base_crit = base_by_id.get(str(cid))
         for f in PROTECTED_FIELDS:
             if f in ov:
+                how = (_how_to_add([base_crit]) if base_crit is not None else
+                       "to score a specific requirement, add a criterion")
                 out.append(f"criteria_override {cid}: `{f}` may not change; a base "
-                           "criterion keeps its wording. To score a specific "
-                           "requirement, add a sub-criterion in its group and lower "
-                           "its `max`")
+                           f"criterion keeps its wording. {how[0].upper()}{how[1:]}")
         m = ov.get("max")
         if isinstance(m, (int, float)) and not isinstance(m, bool) and m < 1:
-            out.append(f"criteria_override {cid}: `max` must be at least 1; keep the "
-                       "base criterion with a share of its points")
+            out.append(f"criteria_override {cid}: `max` must be at least 1; to leave "
+                       "a base criterion out, drop it under criteria_drop")
     return out
+
+
+def _how_to_add(base_crits):
+    """How to score a solicitation's specific requirements next to these base
+    criteria (one group's): beside them when every one has `keep`, else in a
+    new group."""
+    if base_crits and all(c.get("keep") is not None for c in base_crits):
+        keeps = ", ".join(f"{c.get('id')} keep: {c['keep']}" for c in base_crits)
+        return ("to score a specific requirement, add a sub-criterion beside it in "
+                f"its group and set its `max` to its keep value ({keeps}) (rule 5)")
+    return ("to score a specific requirement, put it in a new group with its own "
+            "section_totals entry; the base sets no `keep` here (rules 4 and 5)")
 
 
 def extends_check(base):

@@ -174,7 +174,11 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
   - `keep` (base configs only, optional): the points the criterion keeps when a drafted
     config adds sub-criteria beside it in its group. `draft_config.py` refuses a reply
     that adds sub-criteria to the group and gives the criterion any other `max`; the
-    sub-criteria share the rest. A person sets it when reviewing the base.
+    sub-criteria share the rest. A person sets it when reviewing the base. A group
+    with a base criterion that has no `keep` takes no new criteria: a drafted config
+    puts the solicitation's own criteria in a new group, with its own `section_totals`
+    entry, and `total_points` rises by it. Every criterion a drafted config adds must
+    resolve to a group (its `group`, or its section through `section_groups`).
   - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`
     or when `sections` lists more than one id**.
   - `attachment_based` (optional, `true` or `false`): the criterion rests mostly on

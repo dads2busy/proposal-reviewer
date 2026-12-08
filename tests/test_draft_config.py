@@ -852,14 +852,14 @@ class TestBaseProtected(unittest.TestCase):
         self.assertFalse(any("remove its entry" in p for p in all_problems), all_problems)
 
     def test_dropped_points_are_not_refilled_in_a_group_without_keep(self):
-        # Open decision D: a group whose base criteria set no `keep` has no points
-        # for new criteria, and a drop lowers the group instead of freeing points.
+        # Row D2: a drop lowers the group; it frees no points for new criteria.
         child = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X.",
                  "criteria_drop": [{"id": "nsf.im-resources", "drop_reason": "scored elsewhere"}],
                  "criteria": [{"name": "New", "max": 7, "look_for": "x", "section": "*",
                                "group": "Intellectual Merit"}]}
         problems = dc.extends_check("agencies/nsf.yaml")(child)
-        self.assertTrue(any("sum to 50" in p and "43" in p for p in problems), problems)
+        self.assertTrue(any("new group" in p and "Intellectual Merit" in p
+                            for p in problems), problems)
         self.assertFalse(any("beside" in p for p in problems), problems)
 
     def test_dropping_a_group_without_refilling_it_passes(self):
@@ -1019,6 +1019,124 @@ class TestPointsRules(unittest.TestCase):
         text = ("extends: agencies/arpa-h.yaml\nname: C\ntotal_points: 100\n"
                 "criteria_override:\n  arpah.contribution: {max: 8}\n")
         self.assertEqual(dc.fix_total(text), (text, None))
+
+
+NSF_TOTALS = {"Intellectual Merit": 50, "Broader Impacts": 50}
+
+
+def nsf_child(criteria=None, totals=None, total=None, section_groups=None):
+    child = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X."}
+    if criteria:
+        child["criteria"] = []
+        for n, g, m, sec in criteria:
+            c = {"name": n, "max": m, "look_for": "x", "section": sec}
+            if g is not None:
+                c["group"] = g
+            child["criteria"].append(c)
+    if totals is not None:
+        child["section_totals"] = totals
+    if total is not None:
+        child["total_points"] = total
+    if section_groups is not None:
+        child["section_groups"] = section_groups
+    return child
+
+
+class TestGroupRules(unittest.TestCase):
+    """Rows D2 and E1-E5 of the case table."""
+
+    def check(self, child):
+        return dc.extends_check("agencies/nsf.yaml")(child)
+
+    def test_d2_adding_to_a_group_without_keep_is_refused(self):
+        # nsf-24-597's shape: solicitation criteria added to the NSF groups.
+        child = nsf_child(criteria=[("Evaluation", "Intellectual Merit", 10, "*")],
+                          totals={"Intellectual Merit": 60, "Broader Impacts": 50},
+                          total=110)
+        problems = self.check(child)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("new group", problems[0])
+        self.assertIn("Intellectual Merit", problems[0])
+        self.assertIn("keep", problems[0])
+
+    def test_d2_seen_through_section_groups(self):
+        child = nsf_child(criteria=[("Evaluation", None, 10, "4.1")],
+                          section_groups={"4": "Intellectual Merit"},
+                          totals={"Intellectual Merit": 60, "Broader Impacts": 50},
+                          total=110)
+        self.assertTrue(any("new group" in p for p in self.check(child)))
+
+    def test_d2_base_criteria_still_keep_their_points(self):
+        child = nsf_child(criteria=[("Evaluation", "Intellectual Merit", 10, "*")])
+        child["criteria_override"] = {"nsf.im-creative": {"max": 5}}
+        self.assertTrue(any("nsf.im-creative" in p and "must stay 10" in p
+                            for p in self.check(child)))
+
+    def test_e1_new_group_raises_the_total(self):
+        child = nsf_child(
+            criteria=[("Evaluation", "Solicitation-specific criteria", 6, "*"),
+                      ("Professional development", "Solicitation-specific criteria", 4, "*")],
+            totals=dict(NSF_TOTALS, **{"Solicitation-specific criteria": 10}), total=110)
+        self.assertEqual(self.check(child), [])
+
+    def test_e1_total_must_include_the_new_group(self):
+        child = nsf_child(
+            criteria=[("Evaluation", "Solicitation-specific criteria", 10, "*")],
+            totals=dict(NSF_TOTALS, **{"Solicitation-specific criteria": 10}))
+        self.assertTrue(any("total_points must be 110" in p for p in self.check(child)))
+
+    def test_e2_new_group_needs_a_section_total(self):
+        child = nsf_child(criteria=[("Evaluation", "Solicitation-specific criteria", 10, "*")],
+                          total=110)
+        problems = self.check(child)
+        self.assertTrue(any("add 'Solicitation-specific criteria': 10" in p
+                            for p in problems), problems)
+
+    def test_e3_new_group_criteria_must_sum_to_its_total(self):
+        child = nsf_child(criteria=[("Evaluation", "Solicitation-specific criteria", 10, "*")],
+                          totals=dict(NSF_TOTALS, **{"Solicitation-specific criteria": 15}),
+                          total=115)
+        self.assertTrue(any("sum to 10, not 15" in p for p in self.check(child)))
+
+    def test_e4_ungrouped_criterion_is_refused(self):
+        child = nsf_child(criteria=[("Evaluation", None, 10, "4.1")],
+                          totals=dict(NSF_TOTALS, Ungrouped=10), total=110)
+        self.assertTrue(any("Evaluation" in p and "give it a `group`" in p
+                            for p in self.check(child)))
+
+    def test_e5_stale_section_total_is_refused(self):
+        child = nsf_child(totals=dict(NSF_TOTALS, **{"Leadership": 10}), total=110)
+        self.assertTrue(any("'Leadership'" in p and "remove" in p
+                            for p in self.check(child)))
+
+    def test_advice_follows_whether_the_base_sets_keep(self):
+        nsf = {"extends": "agencies/nsf.yaml", "name": "C", "rfa_context": "X.",
+               "criteria_override": {"nsf.im-creative": {"look_for": "new"}}}
+        msg = [p for p in self.check(nsf) if "`look_for`" in p][0]
+        self.assertIn("new group", msg)
+        self.assertNotIn("beside", msg)
+        arpa = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                "criteria_override": {"arpah.merit": {"look_for": "new"}}}
+        msg = [p for p in dc.extends_check("agencies/arpa-h.yaml")(arpa)
+               if "`look_for`" in p][0]
+        self.assertIn("beside", msg)
+        self.assertIn("keep: 20", msg)
+
+    def test_replacing_a_keep_less_group_points_to_a_new_group(self):
+        ids = ["nsf.im-advance-knowledge", "nsf.im-creative", "nsf.im-plan",
+               "nsf.im-qualifications", "nsf.im-resources"]
+        child = nsf_child(criteria=[("Mine", "Intellectual Merit", 50, "*")])
+        child["criteria_drop"] = [{"id": i, "drop_reason": "x"} for i in ids]
+        msg = [p for p in self.check(child) if "drops every base" in p][0]
+        self.assertIn("new group", msg)
+        self.assertNotIn("beside", msg)
+
+    def test_extend_prompt_sends_added_criteria_to_a_new_group(self):
+        _, _, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(extend.split())
+        self.assertIn("has no `keep`", flat)
+        self.assertIn("in a new group", flat)
+        self.assertIn("raises `total_points`", flat)
 
 
 class TestDropsFlagged(unittest.TestCase):
@@ -1539,7 +1657,7 @@ class TestMapWithSections(unittest.TestCase):
         self.assertNotIn("or `look_for`", flat)
         self.assertIn("never its `look_for`", flat)
         self.assertIn("compare the base criterion and its sub-criteria together", flat)
-        self.assertIn("set to its `keep` value", flat)
+        self.assertIn("set the base criterion's `max` to its `keep` value", flat)
 
     def _shared(self, base_max, shares):
         crits = "".join(

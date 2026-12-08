@@ -246,14 +246,20 @@ a `name`, and it holds only what differs from the base. Rules:
    reviewers consider but that receives no separate score still applies; keep it.
    A person checks every drop before the config is used.
 4. **Add criteria** the solicitation scores that the base lacks, under `criteria`,
-   with the usual keys (`section`, `name`, `max`, `look_for`, `group`). Some solicitations list criteria that receive no score of their
+   with the usual keys (`section`, `name`, `max`, `look_for`, `group`). Put them
+   in a new group of their own, with its own `section_totals` entry; a new group
+   raises `total_points` by its total and leaves every base group's points as
+   they are. Only rule 5 adds criteria to a base group. Some solicitations list criteria that receive no score of their
    own but count toward the overall evaluation ("unscored criteria"). Keep those
    judged from the application itself, such as personnel or environment, with a
    small weight (`points_basis: ours`) below that of every scored criterion, and
    quote them like any other. Leave out those judged from a separate document,
    such as the budget, and any on the writing or presentation of the application,
    and say in your notes which you left out.
-5. **Add sub-criteria beside a broad base criterion.** A base criterion holds
+5. **Add sub-criteria beside a broad base criterion.** This applies only to a
+   base criterion that has a `keep` value. When a base criterion has no `keep`,
+   add nothing to its group: put this solicitation's own criteria in a new group
+   under rule 4. A base criterion holds
    only what this sponsor asks in every solicitation. When this solicitation
    states specific requirements that reviewers judge under it, such as technical
    areas, performance targets, phase milestones, named roles or deliverables,
@@ -261,10 +267,9 @@ a `name`, and it holds only what differs from the base. Rules:
    - add each sub-criterion under `criteria`, in the base criterion's `group`,
      with a `look_for` that names what this solicitation asks for in that
      requirement, word for word where it gives figures or names;
-   - when the base criterion has a `keep` value, its `max` must be set to its
-     `keep` value with `criteria_override`; without one, lower its `max`, to
-     at least 1. Share the rest of its old `max` among the sub-criteria, so that
-     the group's total in `section_totals` stays the same. Give more points to a
+   - set the base criterion's `max` to its `keep` value with
+     `criteria_override`, and share the rest of its old `max` among the
+     sub-criteria, so that the group's total in `section_totals` stays the same. Give more points to a
      requirement the solicitation stresses. Use `points_basis: ours` unless the
      solicitation publishes points for the part.
 
@@ -339,8 +344,9 @@ a `name`, and it holds only what differs from the base. Rules:
    criterion keeps its base `max` unless one of those applies or rule 5 sets it
    to `keep`. If you set `section_totals`, repeat the entry of every base group
    with its total, leave out a group whose base criteria you all dropped, and add
-   the entry for any new group. Set `total_points` to the sum of
-   `section_totals`. A reply whose points break any of this is sent back.
+   the entry for any new group, equal to the sum of its criteria. Set
+   `total_points` to the sum of `section_totals`: a new group raises `total_points`
+   by its total. A reply whose points break any of this is sent back.
 
 Here is the shape of a reply. The ids and text are invented:
 
