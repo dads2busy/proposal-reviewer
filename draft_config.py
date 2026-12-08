@@ -280,7 +280,8 @@ def base_rel(base_path):
 # file-level mapping controls, which an override has no use for.
 MAPPING_KEYS = trace_check.MAPPING_KEYS | {
     "heading_patterns", "heading_patterns_replace", "stop_marker",
-    "max_section_chars", "num_ctx", "section_groups", "section_headings"}
+    "max_section_chars", "num_ctx", "section_groups", "section_headings",
+    "unscored_sections"}
 _IGNORED_KEYS = {"trace", "unverified_drops", "unverified_context"}
 
 
@@ -504,14 +505,64 @@ def draft_for_reply(child, whole_text, fallback_marker):
     return cut_at_stop_marker(whole_text, marker)
 
 
+def pattern_problems(old_child, parsed, text):
+    """One problem per `heading_patterns` entry the reply adds or changes whose
+    first match in `text` is not a heading line (or that matches nothing), unless
+    the parser finds that section without it, by its number or another pattern:
+    such a pattern is harmless, and refusing it could leave the revision without
+    a usable reply.
+
+    Revisions are meant to name headings through `section_headings`, which code
+    turns into patterns; a model that writes a pattern itself has written ones
+    that miss the `#` before the heading. Messages name the id only."""
+    old = (old_child or {}).get("heading_patterns") or []
+    new = (parsed or {}).get("heading_patterns") or []
+    if not isinstance(new, list):
+        return []
+    heads = set(heading_lines(text, limit=10 ** 6))
+    lines = text.splitlines()
+    fresh = [e for e in new if isinstance(e, dict) and e not in old
+             and isinstance(e.get("pattern"), str)]
+    try:
+        merged = config_loader.resolve_extends(parsed).get("heading_patterns") or []
+        found = set(parse_sections(text, [e for e in merged if e not in fresh]))
+    except (config_loader.ConfigError, re.error, AttributeError, TypeError):
+        found = set()
+    out = []
+    for e in fresh:
+        sid = str(e.get("id"))
+        if sid in found:
+            continue    # found without this pattern, by its number or another
+        try:
+            rx = re.compile(e["pattern"])
+        except re.error:
+            out.append(f"heading_patterns entry for id {sid!r} is not a valid regex; "
+                       "name the heading under section_headings instead")
+            continue
+        first = next((ln.strip() for i, ln in enumerate(lines)
+                      if "...." not in ln and not _toc_link(lines, i)
+                      and rx.search(ln.strip())), None)
+        if first is None:
+            out.append(f"heading_patterns entry for id {sid!r} finds no line in the "
+                       "draft. Do not write heading_patterns yourself; copy the "
+                       "heading line under section_headings and code writes the pattern")
+        elif first[:160] not in heads:
+            out.append(f"heading_patterns entry for id {sid!r} first matches a line "
+                       "that is not a heading line. Do not write heading_patterns "
+                       "yourself; copy the heading line under section_headings")
+    return out
+
+
 def revise_validator(old_child, whole_text, old_marker):
-    """The `validate` function for --revise: only mapping keys may change, and
-    every `section_headings` line must yield a pattern in the text the reply
-    will be scored on."""
+    """The `validate` function for --revise: only mapping keys may change, every
+    `section_headings` line must yield a pattern, and every pattern the reply
+    writes itself must find a heading line, in the text the reply will be
+    scored on."""
     def check(parsed):
+        text = draft_for_reply(parsed, whole_text, old_marker)
         return (non_mapping_changes(old_child, parsed)
-                + section_heading_problems(
-                    parsed, draft_for_reply(parsed, whole_text, old_marker)))
+                + section_heading_problems(parsed, text)
+                + pattern_problems(old_child, parsed, text))
     return check
 
 
@@ -647,6 +698,11 @@ def _check(cfg, base):
 
     if base and cfg.get("extends"):
         errors.append("A base config cannot use `extends`.")
+
+    try:
+        config_loader.check_unscored(cfg)
+    except config_loader.ConfigError as e:
+        errors.append(str(e))
 
     crits = cfg.get("criteria")
     if base and not crits:
@@ -991,11 +1047,17 @@ _DRY_ROW = re.compile(r"^\s*(\S+)\s+(yes|NO)\s+\d+\s+\d+\s+(.*?) \(/[^)]*\)"
                       r"(?: \[\d+/\d+\])?(\s+⚠ TRUNCATED)?\s*$")
 
 
+_UNREAD = re.compile(r"^Sections no criterion reads: (\[.*\])\s*$")
+
+
 def bad_rows(report):
     """Each dry-run table row with `NO` in the found column or a trailing
-    `⚠ TRUNCATED`, as "{criterion}: section {id} NO|TRUNCATED". Both names come
-    from the config, never from the draft."""
-    out = []
+    `⚠ TRUNCATED`, as "{criterion}: section {id} NO|TRUNCATED", then each section
+    no criterion reads and the config does not list in `unscored_sections`.
+    Criterion names come from the config and section ids from the parser, never
+    text from the draft. With a whole-document criterion every section is read,
+    and the dry run says so, so unread sections are not counted then."""
+    out, unread = [], []
     for line in report.splitlines():
         m = _DRY_ROW.match(line)
         if not m:
@@ -1005,6 +1067,12 @@ def bad_rows(report):
             out.append(f"{name}: section {sid} NO")
         elif trunc:
             out.append(f"{name}: section {sid} TRUNCATED")
+    for line in report.splitlines():
+        m = _UNREAD.match(line)
+        if m:
+            unread = re.findall(r"'([^']*)'", m.group(1))
+    out += [f"section {s}: no criterion reads it; map it, or list it in "
+            "unscored_sections" for s in unread]
     return out
 
 

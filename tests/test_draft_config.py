@@ -1204,6 +1204,61 @@ class TestMapWithSections(unittest.TestCase):
                          ["Overall plan: section 9 NO", "Merit: section 4.1 TRUNCATED"])
         self.assertEqual(dc.bad_rows("Model calls per model: 1\n"), [])
 
+    def test_bad_rows_include_unread_sections(self):
+        report = ("       1    yes     120      700  Aims (/10)\n"
+                  "\nModel calls per model: 1\n"
+                  "\nSections no criterion reads: ['10', '5']\n")
+        self.assertEqual(dc.bad_rows(report), [
+            "section 10: no criterion reads it; map it, or list it in unscored_sections",
+            "section 5: no criterion reads it; map it, or list it in unscored_sections"])
+
+    def test_unread_sections_beside_a_whole_document_criterion_are_not_bad(self):
+        report = "\nSections no criterion reads (whole-document criteria aside): ['5']\n"
+        self.assertEqual(dc.bad_rows(report), [])
+
+    def test_model_written_pattern_that_misses_its_heading_is_refused(self):
+        draft = "# 1 Aims\nx\n## TA1. Digital twins\nbody\n"
+        old = {"name": "P", "criteria": []}
+        check = dc.revise_validator(old, draft, None)
+        bad = dict(old, heading_patterns=[{"pattern": r"^TA1\. Digital", "id": "4.1"}])
+        problems = check(bad)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("heading_patterns entry for id '4.1'", problems[0])
+        self.assertIn("section_headings", problems[0])
+        self.assertNotIn("Digital", problems[0])
+        good = dict(old, heading_patterns=[{"pattern": r"^#+\s*TA1\. Digital", "id": "4.1"}])
+        self.assertEqual(check(good), [])
+
+    def test_pattern_whose_first_match_is_body_text_is_refused(self):
+        draft = "# 1 Aims\nThe TA1 team will build it.\n## TA1. Digital twins\nbody\n"
+        old = {"name": "P", "criteria": []}
+        check = dc.revise_validator(old, draft, None)
+        problems = check(dict(old, heading_patterns=[{"pattern": "TA1", "id": "4.1"}]))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("not a heading line", problems[0])
+
+    def test_broken_pattern_for_a_section_found_by_number_is_let_pass(self):
+        # A pattern that misses is harmless when the parser finds the section by
+        # its number anyway; refusing it could leave the revision no usable reply.
+        draft = "# 1 Aims\nx\n# 3. Gantt Chart Timeline\ny\n"
+        old = {"name": "P", "criteria": []}
+        check = dc.revise_validator(old, draft, None)
+        reply = dict(old, heading_patterns=[{"pattern": "^Gantt Chart Timeline", "id": "3"}])
+        self.assertEqual(check(reply), [])
+
+    def test_unchanged_patterns_are_not_rechecked(self):
+        draft = "# 1 Aims\nx\n"
+        old = {"name": "P", "criteria": [],
+               "heading_patterns": [{"pattern": "^Nowhere$", "id": "9"}]}
+        check = dc.revise_validator(old, draft, None)
+        self.assertEqual(check(dict(old)), [])
+
+    def test_revise_prompt_names_unscored_sections_and_forbids_own_patterns(self):
+        _, revise, _ = dc.load_prompts(dc.PROMPT_DOC.read_text())
+        flat = " ".join(revise.split())
+        self.assertIn("unscored_sections", flat)
+        self.assertIn("Do not write `heading_patterns` yourself", flat)
+
     def test_drafting_prompts_map_spanning_criteria_with_sections(self):
         draft, revise, extend = dc.load_prompts(dc.PROMPT_DOC.read_text())
         for prompt in (draft, extend):

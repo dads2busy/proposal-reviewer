@@ -226,11 +226,14 @@ Ollama model instead.
    `criteria_override`). A criterion with several sections is scored on each
    batch of sections that fits `max_section_chars`, and its score is the
    weighted mean, out of its own `max`. The dry
-   run lists "Sections no criterion reads", which the model uses to cover the
-   proposal. The script raises `max_section_chars` and `num_ctx` to fit the
-   largest mapped section. If the revised config still has a row with `NO` or
-   `⚠ TRUNCATED`, the script asks the model once more, naming those rows, and
-   keeps the reply with fewer of them. Read the new mapping to check that each
+   run lists "Sections no criterion reads"; the model must have a criterion
+   read each of them, or list it in `unscored_sections` when the solicitation
+   does not score it, such as references. The script raises `max_section_chars`
+   and `num_ctx` to fit the largest mapped section. If the revised config still
+   has a row with `NO` or `⚠ TRUNCATED`, or a section that is neither read nor
+   listed as unscored, the script asks the model once more, naming them, and
+   keeps the reply with fewer of them. Check `unscored_sections` too: a section
+   listed there is not reviewed. Read the new mapping to check that each
    criterion reads the parts of the proposal it should.
 4. Run the review.
 5. Commit the config, not the proposal, its reports, or the `.notes.md` and `.bak`

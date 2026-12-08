@@ -178,13 +178,19 @@ they are. A reply that changes anything else will be sent back.
    `section_headings`, as `- {line: <the heading line>, id: "4.1"}`. Copy each
    line unchanged from the attached list of heading lines; the patterns are
    written from it. Quote every id (`id: "4.10"`): unquoted, 4.10 reads as the
-   number 4.1.
+   number 4.1. Do not write `heading_patterns` yourself: a reply whose own
+   pattern finds no heading line is sent back.
 2. **Map each criterion.** Give each criterion the sections it reads, with
    `section: "2"` for one or `sections: ["4.1", "4.2"]` for several. A criterion
    with several sections needs a `group`. For a criterion of the base, set this
-   in `criteria_override`, as `<its id>: {sections: ["4.1", "4.2"]}`. Use
-   "Sections no criterion reads" in the dry run to cover the proposal, and leave
-   out references and front matter.
+   in `criteria_override`, as `<its id>: {sections: ["4.1", "4.2"]}`.
+3. **Cover the proposal.** Every section listed under "Sections no criterion
+   reads" in the dry run must end up read by a criterion, or listed in
+   `unscored_sections` (quoted ids, as `unscored_sections: ["8", "9"]`) when the
+   solicitation does not score it, such as references, biographical sketches or
+   front matter. A schedule, a task description or a risk section is scored
+   through the criterion it serves. The script asks again when a section is left
+   unread.
 
 List each change in your explanation.
 

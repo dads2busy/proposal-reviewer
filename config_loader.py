@@ -89,8 +89,21 @@ def section_errors(crit, label):
     return errors
 
 
+def check_unscored(cfg):
+    """`unscored_sections`, when given, is a list of quoted section ids: parts of
+    the draft the solicitation does not score, such as references, which no
+    criterion needs to read."""
+    v = cfg.get("unscored_sections")
+    if v is None:
+        return
+    if not isinstance(v, list) or not all(isinstance(s, str) for s in v):
+        raise ConfigError("unscored_sections must be a list of quoted section ids, "
+                          'as ["8", "9"]')
+
+
 def load_config(path):
     cfg = resolve_extends(load_raw(path))
+    check_unscored(cfg)
     errors = []
     for c in cfg.get("criteria") or []:
         if isinstance(c, dict):

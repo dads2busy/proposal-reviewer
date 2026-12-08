@@ -377,5 +377,39 @@ class TestSectionErrorsMore(unittest.TestCase):
             self.assertTrue(errs, w)
 
 
+class TestUnscoredSections(unittest.TestCase):
+    def run_dry(self, cfg):
+        import contextlib, io
+        from proposal_reviewer import dry_run, parse_sections
+        text = "# 1 Aims\naims text\n# 8 Biographical sketches\nbios\n# 9 References\nrefs\n"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            dry_run(cfg, parse_sections(text), text)
+        return buf.getvalue()
+
+    def cfg(self, **kw):
+        c = {"name": "T", "criteria": [{"section": "1", "name": "Aims", "max": 10,
+                                        "look_for": "x"}]}
+        c.update(kw)
+        return c
+
+    def test_unscored_sections_are_not_listed_as_unread(self):
+        out = self.run_dry(self.cfg(unscored_sections=["8", "9"]))
+        self.assertNotIn("Sections no criterion reads", out)
+        self.assertIn("Sections marked unscored: ['8', '9']", out)
+
+    def test_other_unread_sections_are_still_listed(self):
+        out = self.run_dry(self.cfg(unscored_sections=["9"]))
+        self.assertIn("Sections no criterion reads: ['8']", out)
+
+    def test_unscored_sections_must_be_a_list_of_strings(self):
+        import config_loader
+        with self.assertRaises(config_loader.ConfigError):
+            config_loader.check_unscored(self.cfg(unscored_sections=[8]))
+        with self.assertRaises(config_loader.ConfigError):
+            config_loader.check_unscored(self.cfg(unscored_sections="8"))
+        config_loader.check_unscored(self.cfg(unscored_sections=["8"]))
+
+
 if __name__ == "__main__":
     unittest.main()

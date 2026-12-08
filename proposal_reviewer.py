@@ -830,7 +830,11 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
         print(line)
     used |= {c for s in list(used) if s in sections and not sections[s]["body"]
              for c in child_ids(sections, s)}
-    unread = [s for s in sorted(sections) if s not in used and sections[s]["body"].strip()]
+    unscored = [str(s) for s in cfg.get("unscored_sections") or []]
+    unread = [s for s in sorted(sections) if s not in used and s not in unscored
+              and sections[s]["body"].strip()]
+    if unscored:
+        print(f"\nSections marked unscored: {unscored}")
     if unread:
         note = " (whole-document criteria aside)" if used & {"*", "all"} else ""
         print(f"\nSections no criterion reads{note}: {unread}")
