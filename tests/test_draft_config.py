@@ -326,7 +326,8 @@ class TestMergedChecks(unittest.TestCase):
 
 SOL = ("Reviewers score the Approach criterion out of 30 points, judging whether "
        "the aims are clear and the plan is feasible and coherent. "
-       "Applicants must describe the community partners and the role each will play.")
+       "Applicants must describe the community partners and the role each will play. "
+       "A data management plan is required.")
 GOOD_SRC = ("Reviewers score the Approach criterion out of 30 points, judging "
             "whether the aims are clear and the plan is feasible")
 BAD_SRC = ("The panel will rank every submission by the number of prior awards "

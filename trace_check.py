@@ -265,8 +265,27 @@ def check_trace(child, solicitation_text):
         elif not d.get("drop_reason"):
             res.errors.append(f"drop {d.get('id')}: needs a source or a drop_reason")
             res.unverified_drops.append(str(d.get("id")))
+    check_keywords(child, norm, res)
     check_context(child, norm, res)
     return res
+
+
+def check_keywords(child, norm, res):
+    """Each of the child's own keyword patterns must match the solicitation, so
+    that a keyword names something the solicitation asks for, in its words,
+    rather than a label the model made up."""
+    for kw in child.get("keywords") or []:
+        if not isinstance(kw, dict) or not isinstance(kw.get("pattern"), str):
+            continue
+        pat = kw["pattern"]
+        try:
+            hit = re.search(pat, norm, re.IGNORECASE)
+        except re.error as e:
+            res.errors.append(f"keyword {pat!r}: not a valid regex ({e})")
+            continue
+        if not hit:
+            res.errors.append(f"keyword {pat!r}: not found in the solicitation; "
+                              "copy the phrase from the solicitation's own words")
 
 
 def _top_key(line):

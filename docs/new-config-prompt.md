@@ -88,16 +88,21 @@ Rules:
    every proposal. Leave out conditional ones ("if applicable", "as appropriate")
    and mention them in your notes instead. Do not copy the list from the CDC
    example. Omit the key if nothing is required.
-7. **`keywords`**: add regex entries for exact, checkable requirements: named
-   programs or platforms, required activities, mandated phrases, required
-   attachments. Each pattern must be a phrase that a compliant proposal itself
+7. **`keywords`**: add regex entries for what the solicitation requires a
+   proposal to commit to: mandated deliverables, events, roles and terms, and
+   required attachments, such as a named workshop, a required license, a role the
+   team must fill, or a target the proposal must state. Copy each phrase from the
+   solicitation's own words: the script checks that every pattern matches the
+   solicitation text. Do not use the names of the program's components or
+   technical areas; every proposal to the program uses them, so they show
+   nothing. Each pattern must be a phrase that a compliant proposal itself
    contains. Do not turn an instruction to applicants, such as "list five
    keywords", into a pattern, and do not add topic words that only some proposals
    would use. Avoid abbreviations of three letters or fewer, such as "ai", which
    match inside other words. Never add a pattern for something the solicitation
    prohibits: the scan reports a pattern it does not find as missing, so it
    would flag every compliant proposal. State prohibitions in `rfa_context`
-   instead. Patterns are lowercase regexes. Keep them specific
+   instead. Patterns are regexes, matched without regard to case. Keep them specific
    enough to avoid false matches.
 8. **`rfa_context`**: one or two paragraphs summarizing the program's goals, scope
    and anything out of scope, in plain language. Every statement must come from
@@ -267,7 +272,14 @@ a `name`, and it holds only what differs from the base. Rules:
    criteria that span the whole proposal. A draft is not attached; the mapping
    will be corrected from a dry run.
 9. Add `keywords` and `required_elements` only for requirements this solicitation
-   states and the base does not already cover. A keyword must be a phrase that a
+   states and the base does not already cover. Take keywords from what the
+   solicitation requires a proposal to commit to: mandated deliverables, events,
+   roles and terms, and required attachments, such as a named workshop, a
+   required license, a role the team must fill, or a target the proposal must
+   state. Copy each phrase from the solicitation's own words: the script checks
+   that every pattern matches the solicitation text. Do not use the names of the
+   program's components or technical areas; every proposal to the program uses
+   them, so they show nothing. A keyword must be a phrase that a
    compliant proposal itself contains, not an instruction to applicants such as
    "list five keywords", and not a topic word that only some proposals would use.
    Avoid abbreviations of three letters or fewer, such as "ai", which match inside

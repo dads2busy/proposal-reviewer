@@ -254,6 +254,28 @@ BES_SRC = ("The Basic Energy Sciences program will not support applications with
            "primary goal of engineering development")
 
 
+class TestKeywordTrace(unittest.TestCase):
+    SOL = ("Proposers must extend the twin to a second disease area by Phase III "
+           "and release software under a commercial-friendly license. The team "
+           "must name a Software Architect and hold a connect-a-\nthon.")
+
+    def errs(self, *patterns):
+        child = {"keywords": [{"pattern": p, "category": "c"} for p in patterns]}
+        return tc.check_trace(child, self.SOL).errors
+
+    def test_phrases_from_the_solicitation_pass(self):
+        self.assertEqual(self.errs("second disease area", "commercial-friendly licen",
+                                   "software architect", "connect.?a.?thon"), [])
+
+    def test_invented_label_fails(self):
+        errors = self.errs("ta2 orchestration")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'ta2 orchestration': not found in the solicitation", errors[0])
+
+    def test_bad_regex_is_reported(self):
+        self.assertIn("not a valid regex", self.errs("second (disease")[0])
+
+
 class TestContextTrace(unittest.TestCase):
     def child(self, ctx, entries):
         return {"extends": "agencies/doe-science.yaml", "rfa_context": ctx,
