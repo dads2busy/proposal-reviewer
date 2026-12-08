@@ -194,3 +194,58 @@ class TestNotes(unittest.TestCase):
         rows, _ = rq.account([("R1", "A | B")], [{"item": "R1", "scored_by":
                              "arpah.merit", "words": "major technical risks"}], CFG)
         self.assertIn("| R1 | A / B |", rq.notes_section(rows))
+
+
+C1_DOCX = """**[\\<PRIME ORGANIZATION LOGO (optional)\\>]{.smallcaps}**
+#  {#section .TOC-Heading .unnumbered}
+# **[Table of Contents]{.smallcaps}** {#table-of-contents .TOC-Heading .unnumbered}
+# **[Goals and Impact]{.smallcaps}** 
+1.  Present a credible plan to achieve the project's goal.
+# **[Risk Mitigation/Contingency Plans and Alternative Approaches]{.smallcaps}** 
+## Sub *heading* here
+# **[Goals and Impact]{.smallcaps}**
+"""
+
+AIR_PDF = """PROPOSED WORK
+Describe the final deliverable(s) for the project.
+D. RISK MITIGATION/CONTINGENCY PLANS AND ALTERNATIVE APPROACHES
+      [Identify potential areas of risk (e.g., technical, managerial)]
+E. GANTT CHART TIMELINE (DO NOT EXCEED ONE PAGE)
+5. RISK MITIGATION/CONTINGENCY PLANS AND ALTERNATIVE APPROACHES 5
+NSF
+1. Present a credible plan to achieve the goal.
+"""
+
+
+class TestTemplateHeadings(unittest.TestCase):
+    def test_h1_h2_h4_markdown_headings(self):
+        heads, note = rq.template_headings(C1_DOCX)
+        self.assertEqual(heads, ["Goals and Impact",
+                                 "Risk Mitigation/Contingency Plans and Alternative Approaches",
+                                 "Sub heading here"])
+        self.assertIsNone(note)
+
+    def test_h3_h4_capitals_in_pdf_text(self):
+        heads, _ = rq.template_headings(AIR_PDF)
+        self.assertEqual(heads, ["PROPOSED WORK",
+                                 "RISK MITIGATION/CONTINGENCY PLANS AND ALTERNATIVE APPROACHES",
+                                 "GANTT CHART TIMELINE (DO NOT EXCEED ONE PAGE)"])
+
+    def test_heading_ending_in_a_number_is_kept(self):
+        heads, _ = rq.template_headings("# Phase 2\n# Phase 3\n")
+        self.assertEqual(heads, ["Phase 2", "Phase 3"])
+
+    def test_h5_none(self):
+        heads, note = rq.template_headings("Just prose.\nMore prose.\n")
+        self.assertEqual(heads, [])
+        self.assertIn("no section headings", note)
+
+    def test_h6_cap(self):
+        text = "\n".join(f"# Heading number {i}" for i in range(rq.MAX_HEADINGS + 5))
+        heads, note = rq.template_headings(text)
+        self.assertEqual(len(heads), rq.MAX_HEADINGS)
+        self.assertIn(f"has {rq.MAX_HEADINGS + 5} headings", note)
+
+    def test_items_are_numbered_on(self):
+        self.assertEqual(rq.template_items(["Technical Plan"], start=4),
+                         [("R4", 'The proposal template asks for a section: "Technical Plan"')])

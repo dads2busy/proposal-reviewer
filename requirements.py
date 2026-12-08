@@ -7,6 +7,10 @@ requirement is made visible instead, for the person who checks each config once:
 1. `LIST_PROMPT` asks the model for everything a reviewer would expect a proposal
    to contain. `parse_list` numbers the items itself (R1, R2, ...), since the
    model's own numbering may restart or repeat.
+   The sponsor's proposal template, when given (`--template`), adds one item per
+   section heading, copied word for word by `template_headings`: the model may
+   shorten a heading ("Risk Mitigation/Contingency Plans and Alternative
+   Approaches" came back without its last three words in 2 of 3 lists).
 2. The list is attached to the drafting prompt (`DRAFT_NOTE`).
 3. `AUDIT_PROMPT` gives the model the list and the drafted config and asks, for
    each item, which criterion or keyword scores it, with the words that do, or
@@ -100,6 +104,56 @@ def parse_list(text):
                 and line.startswith((" ", "\t")):
             items[-1] += " " + line.strip()
     return [(f"R{i}", t) for i, t in enumerate(items, 1)]
+
+
+MAX_HEADINGS = 60
+_SKIP_HEADINGS = {"table of contents", "contents"}
+_ATX = re.compile(r"^#{1,6}\s+(.*)$")
+_CAPS = re.compile(r"^\s*(?:(?:\d+(?:\.\d+)*|[A-Z])[.)]\s+)?([A-Z][A-Z0-9/&,()'’\- ]{5,118}[A-Z)])\s*(?:\d+)?\s*$")
+
+
+def _clean_heading(s):
+    s = re.sub(r"\[([^\]]*)\]\{[^}]*\}", r"\1", s)   # [text]{.smallcaps}
+    s = re.sub(r"\{[#.][^}]*\}", "", s)            # pandoc attributes
+    s = re.sub(r"[*_`\\]", "", s)
+    return re.sub(r"\s+", " ", s).strip(" .:-")
+
+
+def template_headings(text):
+    """(headings, note): the section headings of a proposal template, in order,
+    each once. Markdown headings (a .docx or .md template) are used when there are
+    any; otherwise lines in capitals of two or more words (a PDF template), with
+    an optional number or letter in front. `note` says when none were found or
+    the list was cut at MAX_HEADINGS."""
+    lines = (text or "").splitlines()
+    atx = [m.group(1) for m in map(_ATX.match, lines) if m]
+    if atx:
+        raw = atx
+    else:
+        raw = [m.group(1) for m in map(_CAPS.match, lines)
+               if m and len(re.findall(r"[A-Z]{2,}", m.group(1))) >= 2]
+    out, seen = [], set()
+    for h in raw:
+        h = _clean_heading(h)
+        key = _flat(h)
+        if len(key) < 3 or key in _SKIP_HEADINGS or key in seen:
+            continue
+        seen.add(key)
+        out.append(h)
+    note = None
+    if not out:
+        note = "no section headings were found in the template"
+    elif len(out) > MAX_HEADINGS:
+        note = (f"the template has {len(out)} headings; the first {MAX_HEADINGS} "
+                "were added")
+        out = out[:MAX_HEADINGS]
+    return out, note
+
+
+def template_items(headings, start=1):
+    """List items for template headings, numbered on from `start`."""
+    return [(f"R{i}", f'The proposal template asks for a section: "{h}"')
+            for i, h in enumerate(headings, start)]
 
 
 def format_items(items):

@@ -74,8 +74,9 @@ Otherwise, copy the solicitation to Rivanna too and have the model draft one:
     python draft_config.py SOLICITATION.pdf --out configs/<short-name>.yaml \
         --proposal PROPOSAL.docx
 
-If the solicitation is split across several files, list them all. The command
-drafts the config, then dry-runs it against your proposal. Next:
+If the solicitation is split across several files, list them all. If the sponsor
+gives a proposal template (the outline a proposal must follow), add
+`--template TEMPLATE.docx`. The command drafts the config, then dry-runs it against your proposal. Next:
 
 - Compare the criteria and points in `configs/<short-name>.notes.md` against the
   solicitation.
@@ -174,7 +175,9 @@ Ollama model instead.
    If the solicitation is split across documents, such as a program description and
    a separate appendix of evaluation criteria, list them all. If the sponsor gives a
    proposal template (the outline a proposal must follow, such as ARPA-H's
-   Appendix C.1), list it too: the model takes the sections from it. If it is long, send
+   Appendix C.1), give it with `--template FILE`: the model takes the sections
+   from it, and each of its section headings goes into the requirement list
+   described in step 2, word for word. If the solicitation is long, send
    only the pages with the program description, the required outline and the
    evaluation criteria, for example `--pages 30-48`. When the model's points do not
    add up, the script asks it once more, naming the problem.
@@ -237,8 +240,9 @@ Ollama model instead.
 
    Drafting also misses requirements, and which ones changes from draft to draft.
    So before drafting, the script asks the model to list everything a reviewer
-   would expect a proposal to contain, and attaches that list to the drafting
-   prompt. After drafting, it asks the model which criterion or keyword scores
+   would expect a proposal to contain, adds each section heading of the
+   `--template` file word for word (a model's list shortens some), and attaches
+   that list to the drafting prompt. After drafting, it asks the model which criterion or keyword scores
    each item, with the words that do, and checks that those words are in that
    criterion's `look_for`. The notes' "Requirements" section gives the result,
    item by item:

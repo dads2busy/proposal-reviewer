@@ -1823,7 +1823,8 @@ class TestRequirementsInDraft(unittest.TestCase):
     """main() drafting with the requirement list and its audit, on a fake model
     that answers by which step is calling it."""
 
-    def run_draft(self, list_reply=REQ_LIST, audits=(), extra_args=()):
+    def run_draft(self, list_reply=REQ_LIST, audits=(), extra_args=(), template=None,
+                  template_positional=False):
         calls = []
         audits = list(audits)
 
@@ -1840,6 +1841,12 @@ class TestRequirementsInDraft(unittest.TestCase):
             sol.write_text(REQ_SOL)
             argv = ["draft_config.py", str(sol), "--out", str(cfg_path), "--no-base",
                     *extra_args]
+            if template is not None:
+                tp = Path(d) / "template.md"
+                tp.write_text(template)
+                argv += ["--template", str(tp)]
+                if template_positional:
+                    argv.insert(2, str(tp))
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(dc.providers, "make_chat_fn", return_value=chat), \
@@ -1900,7 +1907,44 @@ class TestRequirementsInDraft(unittest.TestCase):
         draft_prompt = calls[self.kinds(calls).index("draft")][1]
         self.assertNotIn(dc.requirements.DRAFT_NOTE, draft_prompt)
         self.assertIn("could not be made: the model returned 1 numbered item(s)", notes)
-        self.assertIn("No list: the model returned 1 numbered item(s)", err)
+        self.assertIn("No list from the model: the model returned 1 numbered item(s)", err)
+
+    TEMPLATE = "# Technical Plan\nDescribe it.\n# Risk Mitigation and Alternative Approaches\n"
+
+    def test_template_headings_join_the_list_word_for_word(self):
+        calls, notes, err = self.run_draft(template=self.TEMPLATE, audits=[audit_reply(
+            A_R1, A_R2, A_R3, A_R4, A_R5,
+            "- item: R6\n  not_scored: \"missing\"\n",
+            "- item: R7\n  not_scored: \"missing\"\n")])
+        draft_prompt = calls[self.kinds(calls).index("draft")][1]
+        self.assertIn('R7. The proposal template asks for a section: "Risk Mitigation '
+                      'and Alternative Approaches"', draft_prompt)
+        self.assertIn("=== FILE: solicitation (template.md) ===", draft_prompt)
+        self.assertIn('- R7. The proposal template asks for a section: "Risk '
+                      'Mitigation and Alternative Approaches"', notes)
+        self.assertIn("7 items, 2 of them template headings", err)
+
+    def test_template_given_twice_is_read_once(self):
+        calls, _, _ = self.run_draft(template=self.TEMPLATE, template_positional=True,
+                                     audits=[audit_reply(A_R1)] * 2)
+        draft_prompt = calls[self.kinds(calls).index("draft")][1]
+        self.assertEqual(draft_prompt.count("=== FILE: solicitation (template.md) ==="), 1)
+
+    def test_template_items_stay_when_the_model_list_fails(self):
+        calls, notes, _ = self.run_draft(
+            list_reply="nothing", template=self.TEMPLATE,
+            audits=[audit_reply("- item: R1\n  not_scored: \"x\"\n",
+                                "- item: R2\n  not_scored: \"x\"\n")])
+        self.assertIn("audit", self.kinds(calls))
+        self.assertIn('R1. The proposal template asks for a section: "Technical Plan"',
+                      notes)
+        self.assertIn("the items above are the template's headings only", notes)
+
+    def test_template_without_headings_is_noted(self):
+        _, notes, err = self.run_draft(template="Plain prose only.\n",
+                                       audits=[audit_reply(A_R1, A_R2, A_R3, A_R4, A_R5)])
+        self.assertIn("no section headings were found in the template", notes)
+        self.assertIn("no section headings were found", err)
 
     def test_no_requirements_flag_skips_both_calls(self):
         calls, notes, _ = self.run_draft(extra_args=["--no-requirements"])

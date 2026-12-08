@@ -1430,20 +1430,23 @@ def write_outputs(out, text, notes, model, trace=None, revising=False, extra="")
     return notes_path
 
 
-def requirement_list(chat_fn, model, solicitation_text, num_ctx=None):
-    """(items, failure): the solicitation's requirements as numbered items, or
-    ([], reason) when the call fails or returns too short a list. A failure does
-    not stop the draft; the notes say the list could not be made."""
+def requirement_list(chat_fn, model, solicitation_text, num_ctx=None, headings=()):
+    """(items, failure): the solicitation's requirements as numbered items, then
+    one item per template heading. `failure` says why the model's list is
+    missing, when the call fails or returns too short a list; the template's items
+    are kept either way. A failure does not stop the draft."""
     prompt = requirements.LIST_PROMPT.format(text=solicitation_text)
+    failure = None
     try:
         reply = chat_fn(model, requirements.LIST_SYSTEM, prompt,
                         timeout=CALL_TIMEOUT, num_ctx=num_ctx)
     except ProviderError as e:
-        return [], f"the call failed ({e})"
-    items = requirements.parse_list(reply)
-    if len(items) < requirements.MIN_ITEMS:
-        return [], f"the model returned {len(items)} numbered item(s)"
-    return items, None
+        items, failure = [], f"the call failed ({e})"
+    else:
+        items = requirements.parse_list(reply)
+        if len(items) < requirements.MIN_ITEMS:
+            items, failure = [], f"the model returned {len(items)} numbered item(s)"
+    return items + requirements.template_items(headings, len(items) + 1), failure
 
 
 def audit_requirements(chat_fn, model, items, cfg, local=False):
@@ -1503,6 +1506,11 @@ def main():
                           "the sponsor (e.g. nsf)")
     grp.add_argument("--no-base", action="store_true",
                      help="Draft a full config without a sponsor base")
+    ap.add_argument("--template", metavar="FILE", action="append", default=[],
+                    help="The sponsor's proposal template (the outline a proposal "
+                         "must follow). It is read as part of the solicitation, and "
+                         "each of its section headings is added, word for word, to "
+                         "the requirement list (repeatable)")
     ap.add_argument("--no-requirements", action="store_true",
                     help="Skip the requirement list and its audit (two model calls)")
     ap.add_argument("--exclude-example", metavar="NAME", action="append", default=[],
@@ -1555,7 +1563,7 @@ def main():
     solicitation_text = None
     revise_check = None
     base = None
-    req_items, req_failed = [], None
+    req_items, req_failed, template_notes = [], None, []
     if revising:
         config_text = out.read_text()
         try:
@@ -1578,7 +1586,10 @@ def main():
                                     merged_text=merged_text)
         what = f"Revising the section mapping of {out.name}"
     else:
+        templates = [Path(a).expanduser() for a in args.template]
         sols = [Path(a).expanduser() for a in args.solicitation]
+        sols += [tp for tp in templates
+                 if tp.resolve() not in {s.resolve() for s in sols if s.exists()}]
         for sol in sols:
             if not sol.exists():
                 sys.exit(f"{sol} does not exist.")
@@ -1617,18 +1628,30 @@ def main():
         what = (f"Drafting {out.name} from {', '.join(s.name for s in sols)} "
                 f"({size:,} characters)")
         if not args.no_requirements:
+            texts = dict(sol_texts)
+            headings = []
+            for tp in templates:
+                hs, note = requirements.template_headings(texts[tp.name])
+                headings += [h for h in hs if h not in headings]
+                if note:
+                    template_notes.append(f"{tp.name}: {note}")
+                    print(f"  Template {tp.name}: {note}.", file=sys.stderr)
             print(f"Listing what the solicitation requires, with {args.model} ...",
                   file=sys.stderr)
             req_items, req_failed = requirement_list(
                 chat_fn, bare, solicitation_text,
-                num_ctx=local_num_ctx(solicitation_text) if local else None)
+                num_ctx=local_num_ctx(solicitation_text) if local else None,
+                headings=headings)
+            if req_failed:
+                print(f"  No list from the model: {req_failed}.", file=sys.stderr)
             if req_items:
-                print(f"  {len(req_items)} items.", file=sys.stderr)
+                print(f"  {len(req_items)} items, {len(headings)} of them template "
+                      "headings.", file=sys.stderr)
                 prompt += ("\n\n" + requirements.DRAFT_NOTE + "\n\n"
                            + attach("reviewer expectations (list)",
                                     requirements.format_items(req_items)))
             else:
-                print(f"  No list: {req_failed}. Drafting without it.", file=sys.stderr)
+                print("  Drafting without a list.", file=sys.stderr)
 
     print(f"{what} with {args.model}. This usually takes a few minutes ...",
           file=sys.stderr)
@@ -1708,6 +1731,11 @@ def main():
             rows, stray, audit_failed, unreadable = audit_requirements(
                 chat_fn, bare, req_items, merged_from_text(text), local=local)
             extra = requirements.notes_section(rows, stray)
+            if req_failed:
+                extra += (f"The model's list could not be made ({req_failed}); "
+                          "the items above are the template's headings only.\n")
+            for n_ in template_notes:
+                extra += f"Template {n_}.\n"
             if audit_failed:
                 extra += f"The audit was incomplete: {audit_failed}.\n"
             if unreadable:
