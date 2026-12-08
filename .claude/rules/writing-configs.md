@@ -118,8 +118,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 - `unscored_sections` (optional): quoted ids of parts of the draft the solicitation
   does not score, such as references or biographical sketches (`["8", "9"]`). The dry
   run leaves them out of "Sections no criterion reads" and lists them as "Sections
-  marked unscored". `draft_config.py --revise` counts any other unread section as an
-  unresolved row and asks the model again, so each section is either read by a
+  marked unscored". `draft_config.py --revise` treats any other unread section like a
+  `NO` row and asks the model again, so each section is either read by a
   criterion or listed here.
 - `max_section_chars` (optional): per-criterion cap on section text sent to the model.
   Defaults to 14000. Raise it when `--dry-run` flags `⚠ TRUNCATED`. `draft_config.py`
