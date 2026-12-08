@@ -69,6 +69,10 @@ measured on a 318-token prompt and does not survive at real section sizes.
   `source` quote appears in the solicitation, and marks the ones that fail.
   `configs/agencies/*.yaml` hold one sponsor's standing criteria each; a person
   reviews each base once, and `draft_config.py` detects the sponsor (`SPONSORS`).
+  A drafted config is saved with its base copied in (`base_copied_from`), not as
+  an `extends` child: a proposal is reviewed again after every revision, and all
+  its reviews must use the same criteria, which a later base edit would change.
+  **One config per proposal, never redrafted**; mapping changes go through `--revise`.
 - `configs/*.yaml` — one per funding opportunity: criteria, point caps, section map,
   keywords, model picks. **Adding a proposal = adding a config, never editing the engine.**
 - Pipeline: extract text → parse numbered sections → (`--dry-run` stops here) → ping

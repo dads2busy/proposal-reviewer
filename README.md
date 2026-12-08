@@ -178,7 +178,18 @@ Ollama model instead.
    The script looks for the sponsor in the solicitation and prints `Base: ...` or
    `No base: ...`. When a base exists under `configs/agencies/`, the model writes a
    config that starts with `extends:` and lists only what this solicitation adds,
-   changes or drops, so you read the differences and not the whole rubric. Pass
+   changes or drops. The script checks that, then saves the config with the base's
+   criteria copied in and a `base_copied_from` entry naming the base file, its
+   checksum and the criteria dropped from it. Later edits to the base therefore
+   do not change the rubric of a proposal under review. The check lines and the
+   notes list what the solicitation changed, so you read the differences and not
+   the whole rubric.
+
+   Draft one config per proposal and use it for every review of every revised
+   draft, so that score changes come from the edits and not from a new rubric.
+   Two drafts from the same solicitation can differ a lot. To fix the mapping
+   after the draft's headings change, use `--revise` (step 3), which cannot
+   change criteria or points. Pass
    `--base NAME` (for example `--base nsf`) to choose a base yourself, or
    `--no-base` to draft a full config. Each criterion the model writes carries a
    `source` quote that the script looks up in the solicitation text. A criterion

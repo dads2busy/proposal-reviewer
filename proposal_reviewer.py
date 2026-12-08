@@ -788,6 +788,10 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
     print(f"Config: {cfg.get('name','(unnamed)')}")
     if cfg.get("extends"):
         print(f"Base: {cfg['extends']}")
+    copied = cfg.get("base_copied_from")
+    if isinstance(copied, dict):
+        print(f"Base: {copied.get('file')} copied in on {copied.get('copied')} "
+              f"(sha256 {copied.get('sha256')})")
     print(f"Models: {cfg.get('models')}")
     print(f"Criteria: {len(cfg['criteria'])}  |  Total points: "
           f"{cfg.get('total_points', sum(c['max'] for c in cfg['criteria']))}")

@@ -11,6 +11,11 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 
 ## Schema
 
+- `base_copied_from` (written by `draft_config.py`): `{file, sha256, copied,
+  dropped}`. A drafted config that extended a base is saved with the base merged in
+  and `extends` removed, so later edits to the base cannot change the rubric of a
+  proposal under review. `dropped` keeps the `criteria_drop` entries. The engine
+  ignores the key; `--dry-run` prints it.
 - `extends` (optional): path under `configs/` of a base config, for example
   `agencies/nih-research.yaml`. The base supplies shared criteria, keywords and context; this file
   adds to or overrides it. One level only: a base may not itself extend. Merge rules:

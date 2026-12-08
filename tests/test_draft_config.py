@@ -549,6 +549,70 @@ def child():
     return yaml.safe_load(CHILD)
 
 
+class TestCopyBase(unittest.TestCase):
+    """A drafted config is saved with its base's criteria copied in, so later
+    edits to the base cannot change the rubric of a proposal under review."""
+
+    TEXT = """\
+extends: agencies/nsf.yaml
+name: "Child"
+criteria_override:
+  nsf.im-creative:
+    max: 6
+    trace: unverified
+criteria_drop:
+  - {id: nsf.bi-creative, source: "Broader impacts are not reviewed for this program at all"}
+unverified_drops: [nsf.bi-creative]
+criteria:
+  - section: "2"
+    name: "Extra"
+    max: 5
+    look_for: "x"
+    group: "G"
+"""
+
+    def test_copied_config_has_the_merged_rubric_and_no_extends(self):
+        import hashlib
+        merged = cl.resolve_extends(yaml.safe_load(self.TEXT))
+        out = yaml.safe_load(dc.copy_base(self.TEXT))
+        self.assertNotIn("extends", out)
+        self.assertNotIn("criteria_drop", out)
+        self.assertNotIn("criteria_override", out)
+        self.assertEqual(out["criteria"], merged["criteria"])
+        self.assertEqual(out["keywords"], merged.get("keywords"))
+        self.assertEqual(out["rfa_context"], merged.get("rfa_context"))
+        self.assertEqual(out["unverified_drops"], ["nsf.bi-creative"])
+        prov = out["base_copied_from"]
+        self.assertEqual(prov["file"], "agencies/nsf.yaml")
+        body = (cl.CONFIGS_DIR / "agencies/nsf.yaml").read_bytes()
+        self.assertEqual(prov["sha256"], hashlib.sha256(body).hexdigest()[:12])
+        self.assertEqual(prov["dropped"][0]["id"], "nsf.bi-creative")
+
+    def test_copied_config_loads_and_checks_clean(self):
+        import tempfile
+        text = dc.copy_base(self.TEXT)
+        self.assertTrue(text.startswith("# "))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "c.yaml"
+            path.write_text(text)
+            cfg = cl.load_config(path)
+        merged = cl.resolve_extends(yaml.safe_load(self.TEXT))
+        merged.pop("extends", None)
+        cfg.pop("base_copied_from")
+        self.assertEqual(cfg, merged)
+        self.assertEqual(cl.unverified_criteria(cfg),
+                         [cfg["criteria"][1]["name"], "dropped: nsf.bi-creative"])
+
+    def test_text_without_extends_is_unchanged(self):
+        text = "name: P\nmodels: [a, b]\n"
+        self.assertEqual(dc.copy_base(text), text)
+
+    def test_notes_list_drops_from_a_copied_config(self):
+        drops = dc.criteria_drops(dc.copy_base(self.TEXT))
+        self.assertEqual(drops, [("nsf.bi-creative", "Broader impacts are not reviewed for "
+                                            "this program at all")])
+
+
 class TestNonMappingChanges(unittest.TestCase):
     def test_revise_may_add_mapping_override(self):
         new = child()

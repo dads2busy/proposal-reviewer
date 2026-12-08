@@ -40,7 +40,7 @@ it was unsure of) go to <out>.notes.md beside the config. Read them, and check e
 criterion and point value against the solicitation before running a review.
 """
 
-import argparse, contextlib, io, re, shlex, shutil, subprocess, sys
+import argparse, contextlib, copy, io, re, shlex, shutil, subprocess, sys
 from pathlib import Path
 
 try:
@@ -1097,12 +1097,48 @@ def criteria_drops(text):
     if not isinstance(parsed, dict):
         return []
     out = []
-    for d in parsed.get("criteria_drop") or []:
+    copied = parsed.get("base_copied_from")
+    drops = (copied.get("dropped") if isinstance(copied, dict) else None) \
+        or parsed.get("criteria_drop") or []
+    for d in drops:
         if isinstance(d, dict):
             out.append((str(d.get("id")),
                         trace_check.source_text(d.get("source")).replace("\n", " / ")
                         or str(d.get("drop_reason") or "")))
     return out
+
+
+def copy_base(text):
+    """`text` with its base copied in: the merged config, without `extends`,
+    `criteria_drop` or `criteria_override`, and a `base_copied_from` record of
+    the base file, its sha256 and the criteria dropped from it. Text without
+    `extends`, or that cannot be merged, is returned unchanged.
+
+    A proposal is reviewed many times as it is revised, and every review must
+    use the same criteria. A config that extends a base reads the base at each
+    run, so an edit to the base would change the rubric between drafts."""
+    import datetime, hashlib
+    try:
+        child = yaml.safe_load(text)
+        if not isinstance(child, dict) or not child.get("extends"):
+            return text
+        merged = config_loader.resolve_extends(child)
+    except (yaml.YAMLError, config_loader.ConfigError):
+        return text
+    ext = child["extends"]
+    body = (config_loader.CONFIGS_DIR / ext).read_bytes()
+    merged.pop("extends", None)
+    merged["base_copied_from"] = {
+        "file": ext,
+        "sha256": hashlib.sha256(body).hexdigest()[:12],
+        "copied": datetime.date.today().isoformat(),
+        "dropped": copy.deepcopy(child.get("criteria_drop") or []),
+    }
+    head = (f"# Drafted from the solicitation with the criteria of {ext} copied in,\n"
+            "# so later edits to that base do not change this rubric. Use this one\n"
+            "# config for every review of the proposal; change the mapping with\n"
+            "# draft_config.py --revise, never by drafting it again.\n")
+    return head + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True, width=88)
 
 
 def write_outputs(out, text, notes, model, trace=None):
@@ -1303,6 +1339,8 @@ def main():
             raw.write_text(e.args[1])
             sys.exit(f"{e.args[0]}\nThe last reply is in {raw}.")
         sys.exit(str(e))
+    if not revising:
+        text = copy_base(text)
     text, warnings = build(text, warnings)
 
     if revising:
