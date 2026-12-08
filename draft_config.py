@@ -50,6 +50,7 @@ except ImportError:
 
 import config_loader
 import providers
+import requirements
 import trace_check
 from providers import ProviderError
 from proposal_reviewer import (DEFAULT_MAX_SECTION_CHARS, DEFAULT_NUM_CTX,
@@ -1395,10 +1396,13 @@ def copy_base(text):
     return head + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True, width=88)
 
 
-def write_outputs(out, text, notes, model, trace=None):
+def write_outputs(out, text, notes, model, trace=None, revising=False, extra=""):
+    """Write the config and its notes. A revise adds its notes after the existing
+    ones, which hold the drafting record a person checks, instead of replacing them."""
     out.write_text(text)
     notes_path = out.with_name(out.stem + ".notes.md")
-    body = f"# Notes from {model} on {out.name}\n\n{notes or '(none)'}\n"
+    title = "Revision notes" if revising else "Notes"
+    body = f"# {title} from {model} on {out.name}\n\n{notes or '(none)'}\n"
     if trace and trace.errors:
         body += ("\n## Trace check failures\n\n"
                  + "\n".join(f"- {e}" for e in trace.errors) + "\n")
@@ -1419,8 +1423,58 @@ def write_outputs(out, text, notes, model, trace=None):
                  "Check that each passage says the solicitation does not use the "
                  "criterion.\n\n"
                  + "\n".join(f"- {i}: {why}" for i, why in drops) + "\n")
+    body += extra
+    if revising and notes_path.exists():
+        body = notes_path.read_text().rstrip("\n") + "\n\n---\n\n" + body
     notes_path.write_text(body)
     return notes_path
+
+
+def requirement_list(chat_fn, model, solicitation_text, num_ctx=None):
+    """(items, failure): the solicitation's requirements as numbered items, or
+    ([], reason) when the call fails or returns too short a list. A failure does
+    not stop the draft; the notes say the list could not be made."""
+    prompt = requirements.LIST_PROMPT.format(text=solicitation_text)
+    try:
+        reply = chat_fn(model, requirements.LIST_SYSTEM, prompt,
+                        timeout=CALL_TIMEOUT, num_ctx=num_ctx)
+    except ProviderError as e:
+        return [], f"the call failed ({e})"
+    items = requirements.parse_list(reply)
+    if len(items) < requirements.MIN_ITEMS:
+        return [], f"the model returned {len(items)} numbered item(s)"
+    return items, None
+
+
+def audit_requirements(chat_fn, model, items, cfg, local=False):
+    """(rows, stray, failure): how the merged config `cfg` scores each item. Items
+    the first reply leaves out are asked for once more."""
+    rows, stray, failure = [], [], None
+    todo = items
+    for _ in range(2):
+        prompt = requirements.audit_prompt(todo, cfg)
+        try:
+            reply = chat_fn(model, requirements.AUDIT_SYSTEM, prompt,
+                            timeout=CALL_TIMEOUT,
+                            num_ctx=local_num_ctx(prompt) if local else None)
+        except ProviderError as e:
+            failure = f"the audit call failed ({e})"
+            break
+        entries = requirements.parse_audit(reply)
+        if entries is None:
+            failure = "the audit reply had no readable list"
+            continue
+        new, s = requirements.account(items, entries, cfg)
+        stray += [x for x in s if x not in stray]
+        rows = requirements.merge_rows(rows, new) if rows else new
+        failure = None
+        left = set(requirements.missing(rows))
+        if not left:
+            break
+        todo = [it for it in items if it[0] in left]
+    if not rows:
+        rows, _ = requirements.account(items, [], cfg)
+    return rows, stray, failure
 
 
 def main():
@@ -1448,6 +1502,8 @@ def main():
                           "the sponsor (e.g. nsf)")
     grp.add_argument("--no-base", action="store_true",
                      help="Draft a full config without a sponsor base")
+    ap.add_argument("--no-requirements", action="store_true",
+                    help="Skip the requirement list and its audit (two model calls)")
     ap.add_argument("--exclude-example", metavar="NAME", action="append", default=[],
                     choices=[p.name for p in EXAMPLES],
                     help="Leave this example config out of the prompt, to test "
@@ -1498,6 +1554,7 @@ def main():
     solicitation_text = None
     revise_check = None
     base = None
+    req_items, req_failed = [], None
     if revising:
         config_text = out.read_text()
         try:
@@ -1558,6 +1615,19 @@ def main():
                                        excluded=args.exclude_example)
         what = (f"Drafting {out.name} from {', '.join(s.name for s in sols)} "
                 f"({size:,} characters)")
+        if not args.no_requirements:
+            print(f"Listing what the solicitation requires, with {args.model} ...",
+                  file=sys.stderr)
+            req_items, req_failed = requirement_list(
+                chat_fn, bare, solicitation_text,
+                num_ctx=local_num_ctx(solicitation_text) if local else None)
+            if req_items:
+                print(f"  {len(req_items)} items.", file=sys.stderr)
+                prompt += ("\n\n" + requirements.DRAFT_NOTE + "\n\n"
+                           + attach("reviewer expectations (list)",
+                                    requirements.format_items(req_items)))
+            else:
+                print(f"  No list: {req_failed}. Drafting without it.", file=sys.stderr)
 
     print(f"{what} with {args.model}. This usually takes a few minutes ...",
           file=sys.stderr)
@@ -1629,8 +1699,29 @@ def main():
         backup = out.with_name(out.name + ".bak")
         shutil.copyfile(out, backup)
         print(f"Kept the previous version as {backup.name}", file=sys.stderr)
-    notes_path = write_outputs(out, text, notes, args.model, trace)
+    extra, req_line = "", None
+    if not revising and not args.no_requirements:
+        if req_items:
+            print(f"Checking how the config scores each of the {len(req_items)} "
+                  "items ...", file=sys.stderr)
+            rows, stray, audit_failed = audit_requirements(
+                chat_fn, bare, req_items, merged_from_text(text), local=local)
+            extra = requirements.notes_section(rows, stray)
+            if audit_failed:
+                extra += f"The audit was incomplete: {audit_failed}.\n"
+            n = {s: sum(r["status"] == s for r in rows)
+                 for s in ("not scored", "check", "not accounted")}
+            req_line = (f"requirements: {n['not scored']} not scored, {n['check']} to "
+                        f"check, {n['not accounted']} not accounted for, of "
+                        f"{len(rows)}; read \"Requirements\" in the notes")
+        else:
+            extra = requirements.notes_section([], failed=req_failed)
+            req_line = f"requirements: no list ({req_failed}); check by hand"
+    notes_path = write_outputs(out, text, notes, args.model, trace,
+                               revising=revising, extra=extra)
     print(f"Wrote {out} and {notes_path.name}", file=sys.stderr)
+    if req_line:
+        print(f"  check: {req_line}", file=sys.stderr)
     for w in warnings + (trace.errors if trace else []):
         print(f"  check: {w}", file=sys.stderr)
     for name in (trace.ours if trace else []):
@@ -1652,9 +1743,9 @@ def main():
               f"  python draft_config.py --revise {shlex.quote(str(out))} "
               f"--proposal {shlex.quote(str(proposal))}")
     elif base:
-        print("\nNext: read any `check:` lines above, and the \"Trace check "
-              "failures\", \"Weights we chose\", \"Program context sources\" and "
-              "\"Base criteria dropped\" sections of "
+        print("\nNext: read any `check:` lines above, and the \"Requirements\", "
+              "\"Trace check failures\", \"Weights we chose\", \"Program context "
+              "sources\" and \"Base criteria dropped\" sections of "
               f"{notes_path.name}, then dry-run it:\n"
               f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
               "--dry-run\n"
@@ -1663,7 +1754,8 @@ def main():
               "--proposal DRAFT")
     else:
         print("\nNext: check the criteria and points against the solicitation "
-              f"(the table is in {notes_path.name}), then dry-run it:\n"
+              f"(the table is in {notes_path.name}), and read its \"Requirements\" "
+              "section, then dry-run it:\n"
               f"  python proposal_reviewer.py DRAFT --config {shlex.quote(str(out))} "
               "--dry-run\n"
               "If a criterion shows `NO` or an implausible word count, run:\n"

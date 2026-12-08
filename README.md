@@ -79,6 +79,10 @@ drafts the config, then dry-runs it against your proposal. Next:
 
 - Compare the criteria and points in `configs/<short-name>.notes.md` against the
   solicitation.
+- Read the notes' "Requirements" section. It lists everything the model found the
+  solicitation asks of a proposal, and which criterion scores each item. An item
+  under "Not scored" or "To check" that reviewers would judge in the proposal is
+  missing from the config: add it to a criterion's `look_for`.
 - In the dry run, every criterion should show `found: yes`. If one shows `NO` or an
   implausible word count, fix the mapping, and repeat until it is clean:
 
@@ -230,6 +234,27 @@ Ollama model instead.
    such as an exclusion from one topic area written as if it applied to the whole
    program. "Program context sources" puts each statement beside its quote so
    that you can see this.
+
+   Drafting also misses requirements, and which ones changes from draft to draft.
+   So before drafting, the script asks the model to list everything a reviewer
+   would expect a proposal to contain, and attaches that list to the drafting
+   prompt. After drafting, it asks the model which criterion or keyword scores
+   each item, with the words that do, and checks that those words are in that
+   criterion's `look_for`. The notes' "Requirements" section gives the result,
+   item by item:
+   - "Not accounted for": the check got no answer for the item.
+   - "To check": the answer named a criterion that does not exist, or words that
+     are not in it.
+   - "Not scored": no criterion asks for it, with the model's reason. Some are
+     right (page limits, forms); an item reviewers would judge in the proposal
+     is a gap.
+   - "Scored": the item beside the criterion and words that score it. Check that
+     the words ask for the item itself and not only its topic: "major technical
+     risks identified" does not ask for alternative approaches.
+
+   Add what is missing to a criterion's `look_for` by hand. The two calls take a
+   few more minutes; `--no-requirements` skips them. `--revise` adds its notes
+   after the drafting notes and keeps them.
 3. Fix the section mapping. In the dry run, every criterion should show
    `found: yes` with a plausible word count, and none should be flagged
    `⚠ TRUNCATED`. If any is wrong, run

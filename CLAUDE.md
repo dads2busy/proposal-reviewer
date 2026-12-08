@@ -61,6 +61,11 @@ measured on a 318-token prompt and does not survive at real section sizes.
   mapping from a dry run, by calling the same backends. Its prompt is the one in
   `docs/new-config-prompt.md` (parsed from between the `---` lines, so keep that
   layout), and its checker must accept every example config (a test enforces it).
+  Drafting misses some requirements, differently each run; rather than add prompt
+  rules for each miss, `requirements.py` lists the solicitation's requirements before
+  drafting and audits the draft against them afterward, writing every item's status
+  to the notes for the person who checks the config. Misses are meant to be found
+  there. `--revise` appends to the notes, never replaces them.
 - `run_review.sh` / `setup_rivanna.sh`: Rivanna wrappers. `run_review.sh` checks,
   then `sbatch`es one review; it picks the partition from the mode (`standard` for
   UVA-only, `gpu` for hybrid, never `bii-gpu`, which the UVA API refuses).

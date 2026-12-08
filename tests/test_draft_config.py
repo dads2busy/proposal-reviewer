@@ -1800,5 +1800,142 @@ class TestReviseRetry(unittest.TestCase):
         self.assertEqual(written["criteria"][1]["section"], "8")
 
 
+REQ_SOL = ("Proposals must describe the technical risks. Teams will take part in the "
+           "connect-a-thon. Use 11-point font.\n")
+REQ_LIST = ("Here is the list:\n1. Describe the technical risks \"technical risks\"\n"
+            "2. Take part in the connect-a-thon\n3. Use 11-point font\n"
+            "4. Name a project manager\n5. Give a budget justification\n")
+REQ_CONFIG = REVISE_OLD.replace('"Clear aims."', '"Clear aims and the technical risks."')
+
+
+def audit_reply(*entries):
+    return "```yaml\n" + "".join(entries) + "```"
+
+
+A_R1 = "- item: R1\n  scored_by: Aims\n  words: \"the technical risks\"\n"
+A_R2 = "- item: R2\n  not_scored: \"missing from the configuration\"\n"
+A_R3 = "- item: R3\n  not_scored: \"submission format\"\n"
+A_R4 = "- item: R4\n  scored_by: Overall\n  words: \"a named project manager\"\n"
+A_R5 = "- item: R5\n  not_scored: \"scored from a separate document\"\n"
+
+
+class TestRequirementsInDraft(unittest.TestCase):
+    """main() drafting with the requirement list and its audit, on a fake model
+    that answers by which step is calling it."""
+
+    def run_draft(self, list_reply=REQ_LIST, audits=(), extra_args=()):
+        calls = []
+        audits = list(audits)
+
+        def chat(model, system, user, timeout=None, num_ctx=None):
+            calls.append((system, user))
+            if system == dc.requirements.LIST_SYSTEM:
+                return list_reply
+            if system == dc.requirements.AUDIT_SYSTEM:
+                return audits.pop(0)
+            return "```yaml\n" + REQ_CONFIG + "```\ndrafting notes"
+
+        with tempfile.TemporaryDirectory() as d:
+            sol, cfg_path = Path(d) / "sol.txt", Path(d) / "p.yaml"
+            sol.write_text(REQ_SOL)
+            argv = ["draft_config.py", str(sol), "--out", str(cfg_path), "--no-base",
+                    *extra_args]
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(dc.providers, "make_chat_fn", return_value=chat), \
+                    mock.patch.object(dc.providers, "load_dotenv"), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                dc.main()
+            notes = cfg_path.with_name("p.notes.md").read_text()
+        return calls, notes, err.getvalue()
+
+    def kinds(self, calls):
+        return ["list" if s == dc.requirements.LIST_SYSTEM else
+                "audit" if s == dc.requirements.AUDIT_SYSTEM else "draft"
+                for s, _ in calls]
+
+    def test_list_goes_to_drafting_and_every_item_is_in_the_notes(self):
+        calls, notes, err = self.run_draft(
+            audits=[audit_reply(A_R1, A_R2, A_R3, A_R4, A_R5)])
+        kinds = self.kinds(calls)
+        self.assertEqual(kinds[0], "list")
+        self.assertEqual(kinds[-1], "audit")
+        draft_prompt = calls[kinds.index("draft")][1]
+        self.assertIn(dc.requirements.DRAFT_NOTE, draft_prompt)
+        self.assertIn("R2. Take part in the connect-a-thon", draft_prompt)
+        self.assertIn("## Requirements", notes)
+        self.assertIn("Scored: 1. Not scored: 3. To check: 1. Not accounted for: 0.",
+                      notes)
+        self.assertIn("R4. Name a project manager", notes)
+        self.assertIn("not in Overall's look_for", notes)
+        self.assertIn("check: requirements: 3 not scored, 1 to check, "
+                      "0 not accounted for, of 5", err)
+
+    def test_missing_items_are_asked_for_once_more(self):
+        calls, notes, _ = self.run_draft(
+            audits=[audit_reply(A_R1, A_R2, A_R3), audit_reply(A_R4, A_R5)])
+        audits = [u for s, u in calls if s == dc.requirements.AUDIT_SYSTEM]
+        self.assertEqual(len(audits), 2)
+        self.assertIn("R4. Name a project manager", audits[1])
+        self.assertNotIn("R1. Describe", audits[1])
+        self.assertIn("Not accounted for: 0.", notes)
+
+    def test_still_missing_after_the_second_call_is_listed(self):
+        _, notes, err = self.run_draft(
+            audits=[audit_reply(A_R1, A_R2, A_R3), audit_reply(A_R4)])
+        self.assertIn("### Not accounted for\n\n- R5. Give a budget justification",
+                      notes)
+        self.assertIn("1 not accounted for", err)
+
+    def test_unreadable_audit_leaves_every_item_unaccounted(self):
+        _, notes, _ = self.run_draft(audits=["no list", "still no list"])
+        self.assertIn("Not accounted for: 5.", notes)
+        self.assertIn("The audit was incomplete: the audit reply had no readable list",
+                      notes)
+
+    def test_short_list_drafts_without_it(self):
+        calls, notes, err = self.run_draft(list_reply="1. Only one item\n")
+        self.assertNotIn("audit", self.kinds(calls))
+        draft_prompt = calls[self.kinds(calls).index("draft")][1]
+        self.assertNotIn(dc.requirements.DRAFT_NOTE, draft_prompt)
+        self.assertIn("could not be made: the model returned 1 numbered item(s)", notes)
+        self.assertIn("No list: the model returned 1 numbered item(s)", err)
+
+    def test_no_requirements_flag_skips_both_calls(self):
+        calls, notes, _ = self.run_draft(extra_args=["--no-requirements"])
+        self.assertEqual(set(self.kinds(calls)), {"draft"})
+        self.assertNotIn("## Requirements", notes)
+
+
+class TestReviseKeepsDraftingNotes(unittest.TestCase):
+    def test_revise_adds_to_the_notes(self):
+        chat = scripted([TestReviseRetry.reply(self, 'sections: ["1", "2"]')])
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path, draft = Path(d) / "p.yaml", Path(d) / "draft.md"
+            cfg_path.write_text(REVISE_OLD)
+            draft.write_text(REVISE_DRAFT)
+            notes = Path(d) / "p.notes.md"
+            notes.write_text("# Notes from m on p.yaml\n\n## Requirements\n\nR1 kept\n")
+            argv = ["draft_config.py", "--revise", str(cfg_path), "--proposal", str(draft)]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(dc.providers, "make_chat_fn", return_value=chat), \
+                    mock.patch.object(dc.providers, "load_dotenv"), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                dc.main()
+            body = notes.read_text()
+        self.assertTrue(body.startswith("# Notes from m on p.yaml"))
+        self.assertIn("R1 kept", body)
+        self.assertIn("\n---\n\n# Revision notes from ", body)
+        self.assertLess(body.index("R1 kept"), body.index("# Revision notes"))
+
+    def test_draft_replaces_old_notes(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "c.yaml"
+            out.with_name("c.notes.md").write_text("old draft notes")
+            np = dc.write_outputs(out, GOOD, "new", "m")
+            self.assertNotIn("old draft notes", np.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
