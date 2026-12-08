@@ -1892,6 +1892,7 @@ class TestRequirementsInDraft(unittest.TestCase):
         self.assertIn("Not accounted for: 5.", notes)
         self.assertIn("The audit was incomplete: the audit reply had no readable list",
                       notes)
+        self.assertIn("The unreadable audit reply is in p.audit.txt.", notes)
 
     def test_short_list_drafts_without_it(self):
         calls, notes, err = self.run_draft(list_reply="1. Only one item\n")

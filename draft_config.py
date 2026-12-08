@@ -1447,9 +1447,10 @@ def requirement_list(chat_fn, model, solicitation_text, num_ctx=None):
 
 
 def audit_requirements(chat_fn, model, items, cfg, local=False):
-    """(rows, stray, failure): how the merged config `cfg` scores each item. Items
-    the first reply leaves out are asked for once more."""
-    rows, stray, failure = [], [], None
+    """(rows, stray, failure, unreadable): how the merged config `cfg` scores each
+    item. Items the first reply leaves out are asked for once more. `unreadable` is
+    the last reply that could not be read, kept so the failure can be diagnosed."""
+    rows, stray, failure, unreadable = [], [], None, None
     todo = items
     for _ in range(2):
         prompt = requirements.audit_prompt(todo, cfg)
@@ -1462,7 +1463,7 @@ def audit_requirements(chat_fn, model, items, cfg, local=False):
             break
         entries = requirements.parse_audit(reply)
         if entries is None:
-            failure = "the audit reply had no readable list"
+            failure, unreadable = "the audit reply had no readable list", reply
             continue
         new, s = requirements.account(items, entries, cfg)
         stray += [x for x in s if x not in stray]
@@ -1474,7 +1475,7 @@ def audit_requirements(chat_fn, model, items, cfg, local=False):
         todo = [it for it in items if it[0] in left]
     if not rows:
         rows, _ = requirements.account(items, [], cfg)
-    return rows, stray, failure
+    return rows, stray, failure, unreadable
 
 
 def main():
@@ -1704,11 +1705,15 @@ def main():
         if req_items:
             print(f"Checking how the config scores each of the {len(req_items)} "
                   "items ...", file=sys.stderr)
-            rows, stray, audit_failed = audit_requirements(
+            rows, stray, audit_failed, unreadable = audit_requirements(
                 chat_fn, bare, req_items, merged_from_text(text), local=local)
             extra = requirements.notes_section(rows, stray)
             if audit_failed:
                 extra += f"The audit was incomplete: {audit_failed}.\n"
+            if unreadable:
+                raw = out.with_name(out.stem + ".audit.txt")
+                raw.write_text(unreadable)
+                extra += f"The unreadable audit reply is in {raw.name}.\n"
             n = {s: sum(r["status"] == s for r in rows)
                  for s in ("not scored", "check", "not accounted")}
             req_line = (f"requirements: {n['not scored']} not scored, {n['check']} to "

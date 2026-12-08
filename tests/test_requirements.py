@@ -134,6 +134,23 @@ class TestAuditReply(unittest.TestCase):
         reply = "Here:\n```yaml\n- item: R1\n  not_scored: x\n```\nDone."
         self.assertEqual(rq.parse_audit(reply), [{"item": "R1", "not_scored": "x"}])
 
+    def test_unquoted_keyword_reference(self):
+        # From a real reply (NSF 24-597, 2026-12-08): unquoted, a second ": " is
+        # not valid YAML, and the whole reply was lost.
+        reply = ("```yaml\n- item: R1\n  scored_by: keyword: NRT prefix in title\n"
+                 "  words: \"NRT prefix in title\"\n- item: R2\n"
+                 "  not_scored: \"missing from the configuration\"\n```")
+        self.assertEqual(rq.parse_audit(reply), [
+            {"item": "R1", "scored_by": "keyword: NRT prefix in title",
+             "words": "NRT prefix in title"},
+            {"item": "R2", "not_scored": "missing from the configuration"}])
+
+    def test_quoting_keeps_apostrophes_and_leaves_quoted_values(self):
+        reply = ("```yaml\n- item: R1\n  scored_by: keyword: PI's plan\n"
+                 "  words: 'PI''s plan'\n```")
+        self.assertEqual(rq.parse_audit(reply)[0]["scored_by"], "keyword: PI's plan")
+        self.assertEqual(rq.parse_audit(reply)[0]["words"], "PI's plan")
+
     def test_unreadable(self):
         self.assertIsNone(rq.parse_audit("no list here"))
         self.assertIsNone(rq.parse_audit("```yaml\nkey: value\n```"))

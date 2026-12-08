@@ -61,16 +61,19 @@ AUDIT_SYSTEM = "You check grant-review configurations against a list of requirem
 AUDIT_PROMPT = """Below are a list of what a funding solicitation expects a proposal to contain (items R1, R2, ...) and the criteria and keywords of a review configuration written for it.
 
 For every item on the list, say how the configuration scores it:
-- `scored_by`: the `id` of the criterion (or its `name` if it has no id) whose `look_for` asks for this item, or `keyword: <label>` for a keyword. Give `words`: the words of that look_for, or of the keyword's label, that ask for it, copied exactly ({min_words} or more words for a criterion).
+- `scored_by`: the `id` of the criterion (or its `name` if it has no id) whose `look_for` asks for this item, or `"keyword: <label>"` (in quotes) for a keyword. Give `words`: the words of that look_for, or of the keyword's label, that ask for it, copied exactly ({min_words} or more words for a criterion).
 - `not_scored`: if no criterion or keyword asks for it, say why in a few words (for example: submission format, administrative, scored from a separate document, or missing from the configuration).
 
 Name a criterion only when its look_for asks for this item itself, not for the broader topic it belongs to. Answer for every item, in order, in a single ```yaml block, as a list:
 
 ```yaml
 - item: R1
-  scored_by: arpah.merit
+  scored_by: "arpah.merit"
   words: "major technical risks identified"
 - item: R2
+  scored_by: "keyword: Data management plan"
+  words: "Data management plan"
+- item: R3
   not_scored: "submission format"
 ```
 
@@ -118,16 +121,33 @@ def config_digest(cfg):
                           allow_unicode=True, width=100)
 
 
+_FIELD = re.compile(r"^(\s*(?:-\s+)?(?:item|scored_by|not_scored|words)\s*:\s+)(.*\S)\s*$")
+
+
+def _quote_fields(body):
+    """Quote each field value that is not already quoted. A model writes
+    `scored_by: keyword: X`, which is not valid YAML; quoted, it reads as meant."""
+    out = []
+    for line in body.splitlines():
+        m = _FIELD.match(line)
+        if m and not m.group(2).startswith(("'", '"')):
+            line = m.group(1) + "'" + m.group(2).replace("'", "''") + "'"
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_audit(reply):
-    """The audit reply's list of entries, or None when it has no readable list."""
+    """The audit reply's list of entries, or None when it has no readable list.
+    A block that does not parse is read again with its field values quoted."""
     blocks = _FENCE.findall(reply or "")
     for body in sorted(blocks, key=len, reverse=True) or [reply or ""]:
-        try:
-            data = yaml.safe_load(body)
-        except yaml.YAMLError:
-            continue
-        if isinstance(data, list) and all(isinstance(e, dict) for e in data):
-            return data
+        for text in (body, _quote_fields(body)):
+            try:
+                data = yaml.safe_load(text)
+            except yaml.YAMLError:
+                continue
+            if isinstance(data, list) and all(isinstance(e, dict) for e in data):
+                return data
     return None
 
 
