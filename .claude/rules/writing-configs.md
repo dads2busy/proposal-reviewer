@@ -167,6 +167,10 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     `section`. `--dry-run` prints one row per section, tagged `[i/n]`, and the model
     calls per model.
   - `name`, `max`, `look_for` (what reviewers reward).
+  - `keep` (base configs only, optional): the points the criterion keeps when a drafted
+    config adds sub-criteria beside it in its group. `draft_config.py` refuses a reply
+    that adds sub-criteria to the group and gives the criterion any other `max`; the
+    sub-criteria share the rest. A person sets it when reviewing the base.
   - `group` (optional): overrides prefix-based grouping; **required when `section: "*"`
     or when `sections` lists more than one id**.
   - `attachment_based` (optional, `true` or `false`): the criterion rests mostly on

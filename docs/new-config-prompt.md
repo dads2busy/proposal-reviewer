@@ -261,12 +261,12 @@ a `name`, and it holds only what differs from the base. Rules:
    - add each sub-criterion under `criteria`, in the base criterion's `group`,
      with a `look_for` that names what this solicitation asks for in that
      requirement, word for word where it gives figures or names;
-   - share the base criterion's `max` between it and its sub-criteria: lower the
-     base criterion's `max` with `criteria_override`, keeping at least 1, so
-     that they sum to its old `max` and the group's total in `section_totals`
-     stays the same. Give more points to a requirement the solicitation
-     stresses. Use `points_basis: ours` unless the solicitation publishes points
-     for the part.
+   - when the base criterion has a `keep` value, its `max` must be set to its
+     `keep` value with `criteria_override`; without one, lower its `max`, to
+     at least 1. Share the rest of its old `max` among the sub-criteria, so that
+     the group's total in `section_totals` stays the same. Give more points to a
+     requirement the solicitation stresses. Use `points_basis: ours` unless the
+     solicitation publishes points for the part.
 
    The base criterion stays to judge everything it asks that no sub-criterion
    covers. A requirement needs its own sub-criterion when a reviewer could find

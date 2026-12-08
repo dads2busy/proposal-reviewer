@@ -721,6 +721,11 @@ def _check(cfg, base):
                 errors.append(f"Duplicate criterion name {c['name']!r}.")
             names.add(c["name"])
         if base:
+            keep = c.get("keep")
+            if keep is not None and not (
+                    isinstance(keep, (int, float)) and not isinstance(keep, bool)
+                    and isinstance(c.get("max"), (int, float)) and 1 <= keep <= c["max"]):
+                errors.append(f"{label}: `keep` must be a number from 1 to its `max`.")
             if c.get("id") in (None, ""):
                 errors.append(f"{label}: missing `id`.")
             elif c["id"] in ids:
@@ -929,7 +934,8 @@ def fit_cap(text, proposal):
 
 # Fields of a base criterion that hold its reviewed wording. An override may
 # re-weight or re-map a base criterion, never rewrite it: a rewritten look_for
-# loses part of what the base asks, and differently in every draft.
+# loses part of what the base asks, and differently in every draft. A base
+# criterion's `keep` fixes its points when sub-criteria are added beside it.
 PROTECTED_FIELDS = ("look_for", "name", "group", "id")
 
 
@@ -955,6 +961,21 @@ def base_protection_problems(parsed, base_cfg=None):
                            f"criterion in {group!r} and adds its own there. Keep the "
                            "base criterion and add sub-criteria beside it, lowering "
                            "its `max` with criteria_override (rule 5)")
+        overrides = parsed.get("criteria_override")
+        overrides = overrides if isinstance(overrides, dict) else {}
+        for c in base_cfg.get("criteria") or []:
+            if not isinstance(c, dict) or c.get("keep") is None:
+                continue
+            cid = str(c.get("id"))
+            if cid in drops or c.get("group") not in new_groups:
+                continue
+            ov = overrides.get(cid)
+            got = ov.get("max", c.get("max")) if isinstance(ov, dict) else c.get("max")
+            if got != c["keep"]:
+                out.append(f"criteria_override {cid}: the reply adds sub-criteria in "
+                           f"{c.get('group')!r}, so set this criterion's `max` to "
+                           f"keep: {c['keep']} from the base (now {got}), and share "
+                           "the rest of the group's points among the sub-criteria")
     overrides = parsed.get("criteria_override") if isinstance(parsed, dict) else None
     for cid, ov in (overrides or {}).items() if isinstance(overrides, dict) else []:
         if not isinstance(ov, dict):

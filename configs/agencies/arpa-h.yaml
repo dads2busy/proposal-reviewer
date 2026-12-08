@@ -17,7 +17,10 @@
 #   criteria list.
 #
 # WEIGHTS ARE OURS. ARPA-H publishes no points, only the ranking. 50/30/20 encodes it;
-# read subtotals as relative emphasis, not as a predicted score.
+# read subtotals as relative emphasis, not as a predicted score. `keep` is the share
+# each criterion keeps when a solicitation config adds sub-criteria beside it: 40% of
+# its points (20, 12, 8), so that what it asks beyond the program's specific
+# requirements (risks, IP, task plan, cost and schedule, end users) keeps real weight.
 #
 # COST/PRICE IS OMITTED. It is judged on the Cost Proposal volume, not the Technical
 # and Management Proposal this engine reads; scoring it from the narrative would
@@ -84,6 +87,7 @@ criteria:
     group: "Criterion 1: Overall Scientific and Technical Merit"
     name: "Criterion 1: Overall Scientific and Technical Merit"
     max: 50
+    keep: 20
     points_basis: ours
     source: "elements provided are complete and in a logical sequence with all proposed deliverables clearly defined such that an outcome that achieves the goal"
     look_for: >
@@ -100,6 +104,7 @@ criteria:
     group: "Criterion 2: Proposer's Capabilities and/or Related Experience"
     name: "Criterion 2: Proposer's Capabilities and/or Related Experience"
     max: 30
+    keep: 12
     points_basis: ours
     source: "experience in similar efforts clearly demonstrates an ability to deliver products that meet the proposed technical performance within the proposed budget and schedule"
     look_for: >
@@ -114,6 +119,7 @@ criteria:
     group: "Criterion 3: Potential Contribution to the ARPA-H Mission"
     name: "Criterion 3: Potential Contribution to the ARPA-H Mission and User Experience"
     max: 20
+    keep: 8
     points_basis: ours
     source: "applications of the project proposed, including whether such applications"
     look_for: >

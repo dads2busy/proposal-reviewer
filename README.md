@@ -209,7 +209,8 @@ Ollama model instead.
      solicitation. When the solicitation states specific requirements, such as
      technical areas or performance targets, the model adds one sub-criterion
      per requirement beside the base criterion they fall under, in the same
-     group, and lowers the base criterion's points to make room. The base
+     group, and lowers the base criterion's points to the share the base sets
+     for it (`keep`, 40% in the ARPA-H base) to make room. The base
      criterion keeps its wording, so it still judges everything it asks; the
      script refuses a reply that changes a base criterion's `look_for`, `name`
      or `group`. The notes list each base criterion's sub-criteria and points;

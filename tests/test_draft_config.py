@@ -864,6 +864,47 @@ class TestBaseProtected(unittest.TestCase):
                  "criteria_drop": [{"id": "arpah.contribution", "drop_reason": "scored elsewhere"}]}
         self.assertEqual(dc.extends_check("agencies/arpa-h.yaml")(child), [])
 
+    def sub(self, override=None):
+        child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria": [{"name": "TA1", "max": 30, "look_for": "x", "section": "*",
+                               "group": "Criterion 1: Overall Scientific and Technical Merit"}]}
+        if override is not None:
+            child["criteria_override"] = {"arpah.merit": override}
+        return dc.extends_check("agencies/arpa-h.yaml")(child)
+
+    def test_base_with_sub_criteria_keeps_its_keep_points(self):
+        self.assertEqual(self.sub({"max": 20}), [])
+        self.assertEqual(self.sub({"max": 20, "sections": ["4"]}), [])
+
+    def test_other_shares_are_refused(self):
+        for override in ({"max": 1}, {"max": 35}, None):
+            problems = self.sub(override)
+            self.assertEqual(len(problems), 1, override)
+            self.assertIn("keep: 20", problems[0])
+            self.assertIn("arpah.merit", problems[0])
+
+    def test_keep_does_not_bind_without_sub_criteria(self):
+        child = {"extends": "agencies/arpa-h.yaml", "name": "C", "rfa_context": "X.",
+                 "criteria_override": {"arpah.merit": {"max": 45, "points_basis": "published",
+                                                       "source": "q"}}}
+        self.assertEqual(dc.extends_check("agencies/arpa-h.yaml")(child), [])
+
+    def test_arpa_h_base_sets_keep(self):
+        base = cl.load_raw(cl.CONFIGS_DIR / "agencies/arpa-h.yaml")
+        self.assertEqual({c["id"]: c.get("keep") for c in base["criteria"]},
+                         {"arpah.merit": 20, "arpah.capabilities": 12,
+                          "arpah.contribution": 8})
+
+    def test_check_base_validates_keep(self):
+        cfg = {"name": "B", "models": ["a", "b"], "criteria": [
+            {"id": "b.x", "section": "*", "name": "X", "max": 10, "look_for": "x",
+             "group": "G", "keep": 12}]}
+        errors, _ = dc.check_base(cfg)
+        self.assertTrue(any("keep" in e for e in errors), errors)
+        cfg["criteria"][0]["keep"] = 4
+        errors, _ = dc.check_base(cfg)
+        self.assertFalse(any("keep" in e for e in errors), errors)
+
     def test_max_below_one_is_refused(self):
         self.assertEqual(len(self.check({"max": 0})), 1)
         self.assertIn("at least 1", self.check({"max": 0})[0])
@@ -1387,6 +1428,7 @@ class TestMapWithSections(unittest.TestCase):
         self.assertNotIn("or `look_for`", flat)
         self.assertIn("never its `look_for`", flat)
         self.assertIn("compare the base criterion and its sub-criteria together", flat)
+        self.assertIn("set to its `keep` value", flat)
 
     def _shared(self, base_max, shares):
         crits = "".join(
@@ -1405,12 +1447,12 @@ class TestMapWithSections(unittest.TestCase):
         return dc.check_config(cfg)
 
     def test_shared_criterion_keeps_its_group_total(self):
-        errors, warnings = self._shared(10, [16, 14, 10])
+        errors, warnings = self._shared(20, [12, 10, 8])
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
     def test_shared_criterion_short_of_its_points_warns(self):
-        errors, warnings = self._shared(10, [16, 14, 8])
+        errors, warnings = self._shared(20, [12, 10, 6])
         self.assertEqual(errors, [])
         self.assertTrue(any("Overall Scientific" in w and "sum to 48" in w
                             for w in warnings), warnings)
