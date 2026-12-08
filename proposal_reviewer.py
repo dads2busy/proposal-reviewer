@@ -438,8 +438,17 @@ def keyword_scan(text, keywords):
     rows = []
     for kw in keywords:
         pat = kw["pattern"]
-        label = kw.get("label") or re.sub(r"[\\^$.?*+()\[\]|]", "", pat)[:42]
-        rows.append((label, kw.get("category", ""), bool(re.search(pat, low))))
+        plain = re.sub(r"[\\^$.?*+()\[\]|]", "", pat)[:42]
+        label = kw.get("label") or plain
+        # A label that is not the phrase itself ("TDD") hides what was searched
+        # for, so the report shows the phrase beside it.
+        words = [w for w in re.findall(r"\w+", label.lower()) if len(w) >= 3]
+        if words and not any(w in plain.lower() for w in words):
+            label = f"{label} ({plain})"
+        # The text is lowercased, so the pattern must ignore case too: a drafted
+        # "New Science Engine" otherwise never matches.
+        found = bool(re.search(pat, low, re.IGNORECASE))
+        rows.append((label, kw.get("category", ""), found))
     found = sum(1 for *_, f in rows if f)
     pct = found / len(rows) * 100 if rows else 100.0
     out = [f"# RFA Keyword Coverage\n", f"**{found}/{len(rows)} phrases found ({pct:.0f}%)**\n",

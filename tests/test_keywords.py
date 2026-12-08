@@ -33,6 +33,22 @@ class TestKeywordScan(unittest.TestCase):
 
 
 
+class TestPatternCase(unittest.TestCase):
+    def test_pattern_with_capitals_matches(self):
+        # A drafted config wrote "New Science Engine"; the text is lowercased
+        # before the scan, so a case-sensitive search could never find it.
+        kw = [{"pattern": "New Science Engine", "category": "c", "label": "TA2"}]
+        _, _, missing = keyword_scan("The New Science Engine proposes", kw)
+        self.assertEqual(missing, [])
+
+    def test_missing_row_shows_the_pattern_beside_its_label(self):
+        kw = [{"pattern": "task description document", "category": "a",
+               "label": "TDD"}]
+        table, _, missing = keyword_scan("nothing here", kw)
+        self.assertEqual(missing, [("TDD (task description document)", "a")])
+        self.assertIn("TDD (task description document)", table)
+
+
 class TestKeywordsSeeAppendices(unittest.TestCase):
     """The stop marker trims scored text only; an attachment after it still counts."""
     DOC = ("# 1. Narrative\nWe study cycle time.\n\n# Appendix 1\nBiosketch\n\n"

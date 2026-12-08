@@ -151,7 +151,7 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
     attachments the engine does not read (biosketches, a facilities document), so its
     score comes from what the narrative says about them. The combined report prints
     "(attachment-based)" beside its score.
-- `keywords`: deterministic regex scan. Each entry: `pattern` (lowercased regex), `category`,
+- `keywords`: deterministic regex scan. Each entry: `pattern` (a regex, matched without regard to case), `category`,
   optional `label`. Use these for exact, checkable requirements models gloss over —
   named platforms/hubs, required attachments, specific mandated phrases.
 
