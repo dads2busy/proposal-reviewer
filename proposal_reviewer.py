@@ -745,7 +745,7 @@ def combined_provenance(cfg, single_family):
     document a PI may forward, and it is the report's only statement about where
     the draft was sent."""
     if single_family:
-        return "single model, two samples"
+        return "single model, run twice"
     refs = cfg.get("models") or []
     if not refs:
         return "two-model ensemble"
