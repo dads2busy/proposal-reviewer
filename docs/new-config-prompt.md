@@ -184,6 +184,13 @@ they are. A reply that changes anything else will be sent back.
    `section: "2"` for one or `sections: ["4.1", "4.2"]` for several. A criterion
    with several sections needs a `group`. For a criterion of the base, set this
    in `criteria_override`, as `<its id>: {sections: ["4.1", "4.2"]}`.
+   When the solicitation's outline gives a criterion's topic no section of its
+   own, such as commercialization in an outline of background, objectives and
+   methods, the writer puts that material wherever it fits best. Give such a
+   criterion every section where a writer could reasonably put it, not only the
+   most likely one: material in a section the criterion does not read is never
+   scored. A section ends at the next named heading, so section "6" does not
+   include "6.1"; list both when the material could be in either.
 3. **Cover the proposal.** Every section listed under "Sections no criterion
    reads" in the dry run must end up read by a criterion, or listed in
    `unscored_sections` (quoted ids, as `unscored_sections: ["8", "9"]`) when the
