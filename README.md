@@ -246,6 +246,16 @@ Ollama model instead.
    evaluation criteria, for example `--pages 30-48`. When the model's points do not
    add up, the script asks it once more, naming the problem.
 
+   Before it calls the model, the script looks for the solicitation's number
+   (such as `DE-FOA-0003612` or `NSF 25-545`) near the start of the solicitation,
+   and stops if a config in `configs/` already names it. Use that config if it
+   is for your proposal. A solicitation can cover several proposals that each
+   need their own config, such as two focus areas of one DOE RFA; then pass
+   `--force` to draft anyway. The new config's first line records the number
+   (`# Solicitation: ...`) so that a later draft finds it. The check cannot
+   find a config when the solicitation has no number the script knows (ARPA-H's
+   appendices carry none), or when an older config does not mention it.
+
    The script looks for the sponsor in the solicitation and prints `Base: ...` or
    `No base: ...`. When a base exists under `configs/agencies/`, the model writes a
    config that starts with `extends:` and lists only what this solicitation adds,
