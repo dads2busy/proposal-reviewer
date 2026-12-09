@@ -35,18 +35,20 @@ with this proposal and config:
 ## Known weaknesses
 
 These were written into the proposal. On 2026-12-09 we reviewed it three times,
-UVA only (Kimi, two samples per review): twice with `configs/agencies/nsf.yaml`
+UVA only (Kimi, four samples per review, under the scoring scale used since that
+day): twice with `configs/agencies/nsf.yaml`
 and once with a config drafted from NSF 25-545, which added no criteria to the
 base. The last column says how many of the three reports flag each weakness.
 
 | Weakness | Where | Flagged |
 |---|---|---|
-| No comparison group, so the design describes change within the unit but cannot estimate its effect (the proposal says so) | Analysis | 3 of 3 (one of them only as missing baseline or comparison data) |
+| No comparison group, so the design describes change within the unit but cannot estimate its effect (the proposal says so) | Analysis | 3 of 3 |
 | The adapted assessment has no reliability evidence yet | Data sources | 3 of 3 |
 | The server for the AI partner is provided free for two years; Year 3 is not covered | Project Team and Resources | 3 of 3 |
 | Advisory board members are described by role, not named | Evaluation | 0 of 3 |
 | The practice guide has no measure of its own use | Broader Impacts | 3 of 3 |
 | Two of three PIs have no prior NSF support to report | Results from Prior NSF Support | 3 of 3 |
 
-Totals were 72 to 76 of 100 across the six samples, and no criterion's score
-varied by more than 2 points.
+Totals were 73 to 78 of 100 across the twelve samples. Within a review, a
+criterion's four samples were at most 2 points apart, except two criteria in the
+review with the drafted config, which were 3 apart.

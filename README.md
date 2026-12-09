@@ -193,18 +193,18 @@ three fictional practice proposals, each written with known weaknesses (see
   described by role rather than by name.
 
 A high score therefore means that the proposal has no gap the criteria name, not
-that it has no weakness. The NIH practice proposal scored 85 to 87 of 100 with five
+that it has no weakness. The NIH practice proposal scored 85 to 92 of 100 with five
 known weaknesses. Use the report to find what is missing, and have a colleague judge
 the science.
 
 A revision shows in the scores when the fix is large enough and sits in a section
 the criterion reads. On the IGoR practice proposal, the three criteria whose
-sections were fixed rose by 2 to 4 points. On a DOE Genesis proposal, two
+sections were fixed rose by 1 to 4 points. On a DOE Genesis proposal, two
 revisions added commercialization material, and that criterion rose from 3 of 15
 to 6 and 8.
 
 How far a score moves between runs of the same draft depends on the proposal. On
-the IGoR proposal, the 13 unchanged criteria moved by 0.2 points on average. On
+the IGoR proposal, the 13 unchanged criteria moved by 0.15 points on average. On
 the DOE proposal, three reviews of the same draft gave one 20-point criterion 9.5,
 11.5 and 12. This is why a review scores each criterion four times by default
 and prints the range of those scores beside the mean. A change smaller than that
