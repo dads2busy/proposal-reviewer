@@ -773,10 +773,10 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     provenance = combined_provenance(cfg, single_family)
     if single_family:
         per_crit_hd = "Per-criterion scores (★ = unstable score, model is guessing)"
-        gaps_hd = "Priority gaps — consistent across both samples (ranked by points at stake)"
+        gaps_hd = "Priority gaps — consistent across both runs (ranked by points at stake)"
         strengths_hd = "Strengths — consistently scored ≥80% of max"
         banner = ("\n> **No independent second opinion.** Both columns are the same "
-                  "model sampled twice, so agreement between them reflects "
+                  "model run twice, so agreement between them reflects "
                   "consistency, not corroboration. Shared blind spots stay "
                   "invisible here.\n")
     else:
@@ -977,12 +977,12 @@ def stamped(base, ts, ext):
 def slot_labels(models):
     """Distinct display keys for the two ensemble slots.
 
-    Results are keyed by label, so two samples of the same model must not
+    Results are keyed by label, so two runs of the same model must not
     collide — otherwise the second overwrites the first and the combined
     report compares a result against itself."""
     a, b = models
     if a == b:
-        return [f"{a} (sample 1)", f"{b} (sample 2)"]
+        return [f"{a} (run 1)", f"{b} (run 2)"]
     return [a, b]
 
 

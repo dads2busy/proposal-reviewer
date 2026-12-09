@@ -198,7 +198,10 @@ within a minute of submission:
     Review ended at Mon Nov 30 12:50:53 EST 2026 with exit status 0
 
 The whole review took 22 minutes: 10 for each of Kimi's two passes over the 16
-criteria, 2 for the synthesis, and a few seconds for the PDF. Kimi's speed depends
+criteria, 2 for the synthesis, and a few seconds for the PDF. (Since 2026-12-09,
+each pass scores every criterion twice and the report gives the mean and range, so
+a review takes about twice as long, and the two passes are labelled `run 1` and
+`run 2` instead of `sample 1` and `sample 2`.) Kimi's speed depends
 on load; the same pass took 46 minutes on 2026-11-19. If the service drops a reply,
 the log shows a `retrying` line and the run carries on; this run had none.
 

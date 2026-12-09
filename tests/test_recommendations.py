@@ -297,7 +297,7 @@ class TestBuildCombinedIntegration(unittest.TestCase):
         cfg, models, results, recs = self._cfg_results_recs()
         md = build_combined(cfg, models, results, 100.0, [], recs,
                             single_family=True)
-        self.assertIn("consistent across both samples", md)
+        self.assertIn("consistent across both runs", md)
         self.assertIn("unstable score", md)
         self.assertIn("consistently scored", md)
         self.assertIn("No independent second opinion", md)

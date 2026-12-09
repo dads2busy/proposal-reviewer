@@ -155,8 +155,8 @@ class TestReportHeader(unittest.TestCase):
     def test_header_uses_the_slot_label_when_given(self):
         _, report = review_with_model("Kimi K2.5", self.CFG, {}, "body",
                                       chat_fn=self._fake,
-                                      label="uva:Kimi K2.5 (sample 2)")
-        self.assertIn("# Compliance Assessment \u2014 uva:Kimi K2.5 (sample 2)", report)
+                                      label="uva:Kimi K2.5 (run 2)")
+        self.assertIn("# Compliance Assessment \u2014 uva:Kimi K2.5 (run 2)", report)
 
     def test_header_does_not_claim_local_for_a_remote_model(self):
         _, report = review_with_model("Kimi K2.5", self.CFG, {}, "body",

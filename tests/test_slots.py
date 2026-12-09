@@ -14,7 +14,7 @@ class TestSlotLabels(unittest.TestCase):
 
     def test_identical_models_get_sample_suffixes(self):
         self.assertEqual(slot_labels(["uva:Kimi K2.5", "uva:Kimi K2.5"]),
-                         ["uva:Kimi K2.5 (sample 1)", "uva:Kimi K2.5 (sample 2)"])
+                         ["uva:Kimi K2.5 (run 1)", "uva:Kimi K2.5 (run 2)"])
 
     def test_labels_are_always_distinct(self):
         for pair in (["a", "a"], ["a", "b"]):

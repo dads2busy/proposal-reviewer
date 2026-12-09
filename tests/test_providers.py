@@ -568,7 +568,7 @@ class TestResolveChatFns(unittest.TestCase):
         slots = resolve_chat_fns(self.CFG, ["uva:Kimi K2.5", "uva:Kimi K2.5"],
                                  environ={"TEST_KEY": "sk-test"})
         self.assertEqual([s[0] for s in slots],
-                         ["uva:Kimi K2.5 (sample 1)", "uva:Kimi K2.5 (sample 2)"])
+                         ["uva:Kimi K2.5 (run 1)", "uva:Kimi K2.5 (run 2)"])
 
     def test_each_slot_gets_a_callable(self):
         slots = resolve_chat_fns(self.CFG, ["uva:Kimi K2.5", "ollama:gemma3:27b"],
@@ -766,7 +766,7 @@ class TestCheckProviders(unittest.TestCase):
                                environ={"TEST_KEY": "sk-test"},
                                transport=lambda *a: _reply("pong"))
         self.assertEqual([r[0] for r in rows],
-                         ["uva:Kimi K2.5 (sample 1)", "uva:Kimi K2.5 (sample 2)"])
+                         ["uva:Kimi K2.5 (run 1)", "uva:Kimi K2.5 (run 2)"])
 
     def _timeouts(self, models):
         seen = {}
