@@ -16,7 +16,9 @@
 #
 # Options:
 #     --account NAME   Slurm allocation (default: yours, if you have only one)
-#     --time H:MM:SS   time limit (default 3:00:00)
+#     --time H:MM:SS   time limit (default 5:00:00)
+#     --samples N      times each model scores each criterion (default 2; 1 is
+#                      about twice as fast but shows less of the run-to-run spread)
 #     --outdir DIR     write the reports here instead of beside the proposal
 #     --mail           email you when the job ends or fails
 #     --force          submit even if the dry run finds a criterion with no section
@@ -31,9 +33,9 @@ KIMI="uva:Kimi K2.5"
 
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
 
-mode=uva; account=""; time_limit="3:00:00"; outdir=""; mail=0; force=0; pos=()
+mode=uva; account=""; time_limit="5:00:00"; outdir=""; samples=""; mail=0; force=0; pos=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --uva)     mode=uva ;;
@@ -42,6 +44,8 @@ while [ $# -gt 0 ]; do
         --account) account="${2:?--account needs a name}"; shift ;;
         --time)    time_limit="${2:?--time needs H:MM:SS}"; shift ;;
         --outdir)  outdir="${2:?--outdir needs a directory}"; shift ;;
+        --samples) samples="${2:?--samples needs a number}"; shift
+                   [[ "$samples" =~ ^[1-9][0-9]*$ ]] || die "--samples needs a whole number of at least 1" ;;
         --mail)    mail=1 ;;
         --force)   force=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -104,7 +108,9 @@ if [ "$mode" != ollama ]; then
 fi
 
 step "Dry run: does every criterion find its section?"
-report=$(python3 "$REPO/proposal_reviewer.py" "$proposal" --config "$config" --dry-run) \
+samples_arg=(); [ -n "$samples" ] && samples_arg=(--samples "$samples")
+report=$(python3 "$REPO/proposal_reviewer.py" "$proposal" --config "$config" \
+    ${samples_arg[@]+"${samples_arg[@]}"} --dry-run) \
     || die "The dry run failed (output above)."
 printf '%s\n' "$report"
 if printf '%s\n' "$report" | grep -Eq '^ *[^ ]+ +NO +'; then
@@ -174,6 +180,7 @@ extra=()
 needs_ollama=0; [ "$mode" != uva ] && needs_ollama=1
 q() { printf '%q ' "$@"; }
 outdir_arg=""; [ -n "$outdir" ] && outdir_arg="--outdir $(q "$outdir")"
+job_samples=""; [ -n "$samples" ] && job_samples="--samples $samples"
 
 step "Submitting ($mode, account $account, time limit $time_limit)"
 jobid=$(sbatch --parsable --job-name="$name" --account="$account" --time="$time_limit" \
@@ -202,7 +209,7 @@ if [ $needs_ollama = 1 ]; then
     done
 fi
 
-python3 proposal_reviewer.py $(q "$proposal") --config $(q "$config") --models $(q "${models[@]}") $outdir_arg
+python3 proposal_reviewer.py $(q "$proposal") --config $(q "$config") --models $(q "${models[@]}") $outdir_arg $job_samples
 status=\$?
 echo "Review ended at \$(date) with exit status \$status"
 exit \$status

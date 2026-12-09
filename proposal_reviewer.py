@@ -385,7 +385,62 @@ def combine_parts(crit, parts):
     return out
 
 
-def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None):
+def merge_samples(crit, samples):
+    """One criterion result from several samples, each a (result, parts) pair.
+
+    The score is the mean of the samples that were read, to one decimal; a
+    sample whose every part was unparsed drops out, and if all did the score is
+    0. Strengths and gaps come from every sample, each listed once: a gap only
+    some samples notice still reaches the synthesis."""
+    mx = crit["max"]
+    scores = [None if all(p.get("unparsed") for p in parts) else res["awarded"]
+              for res, parts in samples]
+    read = [x for x in scores if x is not None]
+    strengths, gaps = [], []
+    for res, _ in samples:
+        strengths += [x for x in res.get("strengths") or [] if x not in strengths]
+        gaps += [x for x in res.get("gaps") or [] if x not in gaps]
+    just = [f"Sample {k} ({'unparsed' if x is None else f'{x}/{mx}'}):\n"
+            f"{(res.get('justification') or '').strip()}"
+            for k, (x, (res, _)) in enumerate(zip(scores, samples), 1)]
+    if read:
+        awarded = round(sum(read) / len(read), 1)
+    else:
+        awarded = 0
+        just.insert(0, "UNPARSED MODEL OUTPUT: no sample of this criterion was scored")
+    out = {"awarded": awarded, "max": mx, "strengths": strengths, "gaps": gaps,
+           "justification": "\n\n".join(just), "sample_scores": scores,
+           "parts": samples[0][1]}
+    unparsed = [res["unparsed_sections"] for res, _ in samples if res.get("unparsed_sections")]
+    if unparsed:
+        out["unparsed_sections"] = max(unparsed)
+    return out
+
+
+def _total(xs):
+    """A sum of scores; a sum of means is rounded to one decimal so float
+    residue (7.1 + 0.2) never reaches the report."""
+    t = sum(xs)
+    return round(t, 1) if isinstance(t, float) else t
+
+
+def fmt_points(x):
+    """A score as the report prints it: a whole number as before, a mean of
+    samples to one decimal."""
+    return f"{x:.1f}" if isinstance(x, float) else str(x)
+
+
+def fmt_score_range(res):
+    """`7.5 (6–9)` for a mean of samples, the bare score otherwise. Unparsed
+    samples are left out of the range."""
+    read = [x for x in res.get("sample_scores") or [] if x is not None]
+    if len(res.get("sample_scores") or []) < 2 or not read:
+        return fmt_points(res["awarded"])
+    return f"{fmt_points(res['awarded'])} ({min(read)}–{max(read)})"
+
+
+def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None,
+                      samples=1):
     role = cfg.get("reviewer_role", DEFAULT_ROLE)
     system_prompt = cfg.get("system_prompt") or SYSTEM_TEMPLATE.format(role=role)
     rfa_context = cfg.get("rfa_context", "")
@@ -398,25 +453,41 @@ def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None)
              f"_Generated {datetime.date.today()}_\n"]
     for crit in cfg["criteria"]:
         batches = section_batches(crit, sections, full_text, max_chars)
-        parts = []
-        for b in batches:
-            meta = {"ids": b["ids"], "weight": b["weight"], "missing": not b["found"]}
-            if not b["found"]:
-                parts.append({**missing_result(crit, b["ids"][0]), **meta})
-                continue
-            note = ""
-            if len(batches) > 1:
-                others = ", ".join(i for o in batches if o is not b for i in o["ids"])
-                note = PART_NOTE.format(ids=", ".join(b["ids"]), others=others)
-            r = ask_model(model, system_prompt, crit, b["title"], b["body"], rfa_context,
-                          max_chars=max_chars, num_ctx=num_ctx, chat_fn=chat_fn, note=note)
-            parts.append({**r, **meta})
-        res = combine_parts(crit, parts)
+        runs = []
+        for _ in range(samples):
+            parts = []
+            for b in batches:
+                meta = {"ids": b["ids"], "weight": b["weight"], "missing": not b["found"]}
+                if not b["found"]:
+                    parts.append({**missing_result(crit, b["ids"][0]), **meta})
+                    continue
+                note = ""
+                if len(batches) > 1:
+                    others = ", ".join(i for o in batches if o is not b for i in o["ids"])
+                    note = PART_NOTE.format(ids=", ".join(b["ids"]), others=others)
+                r = ask_model(model, system_prompt, crit, b["title"], b["body"], rfa_context,
+                              max_chars=max_chars, num_ctx=num_ctx, chat_fn=chat_fn,
+                              note=note)
+                parts.append({**r, **meta})
+            runs.append((combine_parts(crit, parts), parts))
+            if all(p["missing"] for p in parts):
+                break       # nothing was asked; another sample would be the same
+        parts = runs[0][1]
         if all(p["missing"] for p in parts):
+            res = runs[0][0]
             lines.append(f"\n## {crit['name']} — 0/{crit['max']}  ⚠ SECTION MISSING\n")
             if len(parts) > 1:
                 lines += [f"- {_part_label(p)}: 0/{crit['max']} (not found)" for p in parts]
+        elif samples > 1:
+            res = merge_samples(crit, runs)
+            shown = ", ".join("unparsed" if x is None else str(x) for x in res["sample_scores"])
+            lines.append(f"\n## {crit['name']} — {fmt_points(res['awarded'])}/{crit['max']}"
+                         f"  (mean of samples: {shown})\n")
+            lines += ["", res["justification"].strip(), ""]
+            lines += [f"- ✓ {s}" for s in res.get("strengths", [])]
+            lines += [f"- ✗ {g}" for g in res.get("gaps", [])]
         else:
+            res = runs[0][0]
             lines.append(f"\n## {crit['name']} — {res['awarded']}/{crit['max']}\n")
             if len(parts) == 1:
                 lines[-1] += f"_{res.get('justification','').strip()}_\n"
@@ -508,7 +579,7 @@ def build_recommendation_digest(cfg, models, all_results):
                 "name": crit["name"],
                 "max": mx,
                 "awarded": [a["awarded"], b["awarded"]],
-                "points_at_stake": (mx - a["awarded"]) + (mx - b["awarded"]),
+                "points_at_stake": _total([mx - a["awarded"], mx - b["awarded"]]),
                 "gaps": (a.get("gaps") or []) + (b.get("gaps") or []),
                 "required": required,
                 "missing": missing,
@@ -661,6 +732,9 @@ def section_subtotals(cfg, results):
         groups.setdefault(g, [0, 0])
         groups[g][0] += res["awarded"]
         groups[g][1] += res["max"]
+    for v in groups.values():       # means of samples: no float residue in print
+        if isinstance(v[0], float):
+            v[0] = round(v[0], 1)
     return groups
 
 
@@ -689,8 +763,9 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     A, B = models
     ra, rb = all_results[A], all_results[B]
     ga, gb = section_subtotals(cfg, ra), section_subtotals(cfg, rb)
-    ta, tb = sum(r["awarded"] for r in ra), sum(r["awarded"] for r in rb)
+    ta, tb = (_total(r["awarded"] for r in rs) for rs in (ra, rb))
     total = cfg.get("total_points", sum(c["max"] for c in cfg["criteria"]))
+    n_samples = max((len(r.get("sample_scores") or []) for r in ra + rb), default=0)
     section_totals = cfg.get("section_totals") or {g: ga[g][1] for g in ga}
 
     # Two samples of one model agree for reasons that have nothing to do with the
@@ -713,11 +788,15 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     L = [f"# Combined Compliance Assessment: {A} vs {B}",
          f"\n_{cfg.get('name','')} — generated {datetime.date.today()}, {provenance}._\n",
          banner,
+         (f"\n_Each column is the mean of {n_samples} samples of its slot, to one "
+          "decimal; the brackets give the lowest and highest sample._\n"
+          if n_samples > 1 else ""),
          "---\n## 1. Overall scores\n", f"| Section | {A} | {B} |", "|---|---|---|"]
     for sec, mx in section_totals.items():
-        L.append(f"| {sec} | **{ga.get(sec,[0,0])[0]}/{mx}** | **{gb.get(sec,[0,0])[0]}/{mx}** |")
+        L.append(f"| {sec} | **{fmt_points(ga.get(sec,[0,0])[0])}/{mx}** "
+                 f"| **{fmt_points(gb.get(sec,[0,0])[0])}/{mx}** |")
     L.append(f"| RFA Keyword Coverage | {kw_pct:.0f}% | {kw_pct:.0f}% |")
-    L.append(f"| **TOTAL** | **{ta}/{total}** | **{tb}/{total}** |\n")
+    L.append(f"| **TOTAL** | **{fmt_points(ta)}/{total}** | **{fmt_points(tb)}/{total}** |\n")
 
     L.append(render_recommendations(recs))
 
@@ -730,17 +809,19 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
             if r.get("unparsed_sections"):
                 k, n = r["unparsed_sections"]
                 att += f" ({k} of {n} sections unparsed: {who})"
-        L.append(f"| {crit['name']}{att}{flag} | {crit['max']} | {x['awarded']} | {y['awarded']} |")
+        L.append(f"| {crit['name']}{att}{flag} | {crit['max']} | {fmt_score_range(x)} "
+                 f"| {fmt_score_range(y)} |")
 
     gaps = []
     for crit, x, y in zip(cfg["criteria"], ra, rb):
         if x["awarded"] < crit["max"] and y["awarded"] < crit["max"]:
-            lost = (crit["max"] - x["awarded"]) + (crit["max"] - y["awarded"])
+            lost = _total([crit["max"] - x["awarded"], crit["max"] - y["awarded"]])
             gaps.append((lost, crit, x, y))
     gaps.sort(key=lambda t: t[0], reverse=True)
     L.append(f"\n## 4. {gaps_hd}\n")
     for lost, crit, x, y in gaps:
-        L.append(f"\n### {crit['name']} — {A} {x['awarded']}/{crit['max']}, {B} {y['awarded']}/{crit['max']}  (−{lost})")
+        L.append(f"\n### {crit['name']} — {A} {fmt_points(x['awarded'])}/{crit['max']}, "
+                 f"{B} {fmt_points(y['awarded'])}/{crit['max']}  (−{fmt_points(lost)})")
         for who, r in ((A, x), (B, y)):
             for g in r.get("gaps", []):
                 L.append(f"- _{who}:_ {g}")
@@ -749,7 +830,8 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     for crit, x, y in zip(cfg["criteria"], ra, rb):
         if x["awarded"] >= 0.8 * crit["max"] and y["awarded"] >= 0.8 * crit["max"]:
             strs = (x.get("strengths") or []) + (y.get("strengths") or [])
-            L.append(f"- **{crit['name']}** ({x['awarded']}/{crit['max']}, {y['awarded']}/{crit['max']})"
+            L.append(f"- **{crit['name']}** ({fmt_points(x['awarded'])}/{crit['max']}, "
+                     f"{fmt_points(y['awarded'])}/{crit['max']})"
                      + (f" — {strs[0]}" if strs else ""))
 
     L.append("\n## 6. Missing RFA phrases (deterministic scan)\n")
@@ -758,10 +840,12 @@ def build_combined(cfg, models, all_results, kw_pct, kw_missing, recs,
     else:
         L.append("None — all tracked phrases present.")
 
-    L.append(f"\n## 7. Final\n**{A}: {ta}/{total} · {B}: {tb}/{total} · Keywords: {kw_pct:.0f}%**\n")
+    L.append(f"\n## 7. Final\n**{A}: {fmt_points(ta)}/{total} · {B}: {fmt_points(tb)}/{total} "
+             f"· Keywords: {kw_pct:.0f}%**\n")
     if gaps:
         L.append("Remaining work, by points at stake: "
-                 + ", ".join(f"{c['name']} (−{lost})" for lost, c, *_ in gaps[:5]) + ".")
+                 + ", ".join(f"{c['name']} (−{fmt_points(lost)})" for lost, c, *_ in gaps[:5])
+                 + ".")
     return "\n".join(L)
 
 
@@ -843,7 +927,9 @@ def dry_run(cfg, sections, full_text, keyword_text=None):
         calls += k
         if len(pairs) > 1:
             multi.append(f"  {crit['name']}: {len(pairs)} sections in {k} calls")
-    print(f"\nModel calls per model: {calls}")
+    n = cfg.get("samples", 1)
+    print(f"\nModel calls per model: {calls}"
+          + (f" per sample, {calls * n} in all ({n} samples)" if n > 1 else ""))
     for line in multi:
         print(line)
     used |= {c for s in list(used) if s in sections and not sections[s]["body"]
@@ -952,6 +1038,21 @@ def preflight(cfg, models, environ=None, transport=None):
     return rows
 
 
+DEFAULT_SAMPLES = 2
+
+
+def resolve_samples(cli_value, cfg):
+    """How many times each slot scores each criterion: the command line, else
+    the config's `samples`, else DEFAULT_SAMPLES. Two slots of two samples give
+    four scores per criterion, whose spread shows how far one review can be
+    trusted. Raises ValueError for anything but a whole
+    number of at least 1."""
+    n = cli_value if cli_value is not None else cfg.get("samples", DEFAULT_SAMPLES)
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError(f"samples must be a whole number of at least 1, not {n!r}")
+    return n
+
+
 def is_single_family(cfg, models):
     """True when both ensemble slots resolve to the same provider AND model.
 
@@ -1007,6 +1108,9 @@ def main():
                          "(created if missing)")
     ap.add_argument("--no-check", action="store_true",
                     help="Skip pinging both backends before a full run")
+    ap.add_argument("--samples", type=int, default=None, metavar="N",
+                    help="Score each criterion N times per model and report the mean "
+                         f"(default: the config's `samples`, else {DEFAULT_SAMPLES})")
     args = ap.parse_args()
 
     try:
@@ -1015,6 +1119,10 @@ def main():
         sys.exit(str(e))
     if args.models:
         cfg["models"] = args.models
+    try:
+        cfg["samples"] = resolve_samples(args.samples, cfg)
+    except ValueError as e:
+        sys.exit(str(e))
     models = cfg.get("models")
     if not models or len(models) != 2:
         sys.exit("Config must specify exactly two models (or pass --models A B).")
@@ -1056,11 +1164,13 @@ def main():
         sys.exit(str(e))
 
     all_results = {}
+    n = cfg["samples"]
     for label, bare, chat_fn in slots:
-        print(f"Reviewing with {label} ...", file=sys.stderr)
+        print(f"Reviewing with {label}" + (f", {n} samples" if n > 1 else "") + " ...",
+              file=sys.stderr)
         try:
             res, report = review_with_model(bare, cfg, sections, full_text,
-                                            chat_fn=chat_fn, label=label)
+                                            chat_fn=chat_fn, label=label, samples=n)
         except ProviderError as e:
             sys.exit(str(e))
         all_results[label] = res

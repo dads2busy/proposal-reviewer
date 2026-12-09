@@ -105,7 +105,8 @@ than one allocation, it asks you to name one with `--account NAME`.
 You can log out; the job keeps running, and it frees the compute node when it
 finishes. The job may wait in the queue before it starts; `squeue -j <jobid>` shows
 `PENDING` until then, and the log file appears when it starts. A review then takes
-anywhere from 20 minutes to about two hours, depending on how busy UVA's service is.
+anywhere from 25 minutes to about three and a half hours, depending on how busy
+UVA's service is.
 Follow it with the `tail -f` command the script prints; it is
 finished when the log ends with
 `Wrote per-model reports, keywords, and compliance_report_combined_...`.
@@ -118,8 +119,9 @@ copy it to your computer:
 
     scp "<computing-id>@login.hpc.virginia.edu:~/path/to/compliance_report_combined_<timestamp>.pdf" .
 
-This quick start runs Kimi twice, which shows whether its scores are stable but not
-whether a second, independent model agrees. For that, run a hybrid review: Kimi plus
+This quick start scores each criterion four times with Kimi (two slots of two
+samples), which shows whether its scores are stable but not whether a second,
+independent model agrees. For that, run a hybrid review: Kimi plus
 a local model on a GPU node. It needs a one-time install of Ollama and the model;
 see [Choosing the models](#choosing-the-models).
 
@@ -137,7 +139,9 @@ The combined report has:
 1. Overall scores: each model's subtotal per rubric section, and its total.
 2. Top recommendations: the most valuable fixes, ranked by one model after both
    have finished.
-3. Per-criterion scores side by side. A ★ marks criteria where the models are 2 or
+3. Per-criterion scores side by side. Each slot scores every criterion twice by
+   default, so each column gives the mean of its samples, with the lowest and
+   highest in brackets, as `7.5 (6–9)`. A ★ marks criteria where the models are 2 or
    more points apart; those scores deserve the least trust. "(attachment-based)"
    beside a name marks a criterion that rests mostly on attachments the engine
    does not read, so its score reflects only what the narrative says about them.
@@ -188,9 +192,12 @@ to 6 and 8.
 How far a score moves between runs of the same draft depends on the proposal. On
 the IGoR proposal, the 13 unchanged criteria moved by 0.2 points on average. On
 the DOE proposal, three reviews of the same draft gave one 20-point criterion 9.5,
-11.5 and 12. So before you judge a revision, review the unchanged draft twice. A
-change on one criterion is real when it is larger than the spread between those
-two reviews and goes the same way in both samples.
+11.5 and 12. This is why a review scores each criterion four times by default
+and prints the range of those scores beside the mean. A change smaller than that
+range is noise. A larger one may still be noise, since one review of that draft
+had scored the criterion 12 and 12, and another 10 and 9. Before you act on a
+change, review the unchanged draft a second time and compare the revision with
+both reviews.
 
 Each criterion reads only its own sections; the dry run shows which. If a fix
 belongs in a section that the criterion does not read, change the mapping with
@@ -354,15 +361,15 @@ which is public, but never the draft.
 
 ### Choosing the models
 
-| Run | `run_review.sh` | `--models` | Partition | Time (IGoR, 16 criteria) |
+| Run | `run_review.sh` | `--models` | Partition | Time (IGoR, 16 criteria, one sample per slot) |
 |---|---|---|---|---|
 | UVA only | (default) | `"uva:Kimi K2.5" "uva:Kimi K2.5"` | `standard`, 1 core | 22 minutes (2026-11-30) |
 | Hybrid | `--hybrid` | `"uva:Kimi K2.5" qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | 58 minutes (2026-11-19) |
 | Ollama only | `--ollama` | `gemma3:27b qwen2.5:32b` | `gpu`, 1 GPU, 4 cores | |
 
 - **UVA only** needs no GPU and no Ollama. Both slots are the same model, so the
-  combined report says so: two samples show whether a score is stable, not whether
-  two reviewers agree. The second sample runs at a higher temperature (0.6) so that
+  combined report says so: its samples show whether a score is stable, not whether
+  two reviewers agree. The second slot runs at a higher temperature (0.6) so that
   it samples more widely.
 - **Hybrid** gives two independent opinions from different model families. It needs
   Ollama and `qwen2.5:32b` installed once, from a login node:
@@ -381,8 +388,9 @@ which is public, but never the draft.
 
 Kimi's speed varies with load on UVA's service: one pass over the 16 IGoR criteria
 took 46 minutes on 2026-11-19 and 10 minutes on 2026-11-30. At the slower pace, a
-UVA-only run (two Kimi passes plus the synthesis) would take about an hour and a
-half, which the 3-hour default limit in `run_review.sh` covers.
+UVA-only run (four Kimi passes, two per slot, plus the synthesis) would take about
+three and a half hours, which the 5-hour default limit in `run_review.sh` covers.
+`--samples 1` halves the time and shows less of the spread between runs.
 
 A UVA-only run just waits on HTTP, so one core is enough. With local Ollama, 2 to 4
 cores is plenty for a GPU-resident model; more buys nothing.
@@ -408,7 +416,8 @@ than send the draft to a server that is not yours. Resubmit if that happens.
 Options:
 
 - `--account NAME`: the Slurm allocation. Not needed if you have only one.
-- `--time H:MM:SS`: the time limit, default `3:00:00`.
+- `--time H:MM:SS`: the time limit, default `5:00:00`.
+- `--samples N`: how many times each model scores each criterion, default 2.
 - `--outdir DIR`: write the reports there instead of beside the proposal.
 - `--mail`: email `<computing-id>@virginia.edu` when the job ends or fails.
 
@@ -495,6 +504,9 @@ you.
 
     # Confirm this node can reach and authenticate against each backend:
     python proposal_reviewer.py --config CONFIG --check-provider
+
+    # Score each criterion once per model instead of twice (faster, less precise):
+    python proposal_reviewer.py PROPOSAL --config CONFIG --samples 1
 
     # Skip the backend check that a full run makes first:
     python proposal_reviewer.py PROPOSAL --config CONFIG --no-check

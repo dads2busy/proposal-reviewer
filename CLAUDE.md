@@ -98,6 +98,12 @@ measured on a 318-token prompt and does not survive at real section sizes.
   combined report's language — two samples are a reliability check, not corroboration, and
   the second sample's temperature rises to 0.6 so it actually samples wider. Never reword
   those sections back to claiming two independent opinions.
+- Each slot scores every criterion `samples` times (config key or `--samples N`,
+  default 2) and reports the mean to one decimal with the range, as `7.5 (6–9)`. One
+  sample per slot keeps whole-number scores and the old report layout; tests assume
+  that when they call `review_with_model` without `samples`. The range is a floor
+  on run-to-run noise, not a test for a real change: one DOE review of an unchanged
+  draft scored a criterion 12 and 12, and another 10 and 9.
 - Secrets live in `.env` (gitignored, and `chmod 600`'d on read); configs name the variable
   via `api_key_env` and never hold a value. The engine rejects a literal `api_key:`.
 - Reports are written next to the PROPOSAL file by default; `--outdir DIR` overrides it
