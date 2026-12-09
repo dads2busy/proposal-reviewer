@@ -155,6 +155,37 @@ points and lists strengths and gaps. A criterion whose section cannot be found g
 0 without a model call. The keyword scan is reported separately and does not change
 any score.
 
+### What a review can and cannot tell you
+
+A review checks whether the proposal covers what the criteria ask for. It is a
+weaker judge of how well the proposal argues its methods. We tested this on the
+three fictional practice proposals, each written with known weaknesses (see
+`examples/`):
+
+- Weaknesses that a criterion names, or that the proposal itself states, were
+  flagged in nearly every report: a missing project manager, risks without
+  alternative approaches, computing paid for two of three years, an assessment
+  with no reliability evidence.
+- Subtler gaps in method were flagged less often. A missing power estimate for one
+  sub-analysis of an NIH proposal appeared in 1 report of 3.
+- A paragraph that addresses a requirement weakly usually passes. The NIH
+  proposal argues that no biological variable matters beyond sex, and the models
+  mostly accepted that argument.
+- Something no criterion asks for is not reported, such as an advisory board
+  described by role rather than by name.
+
+A high score therefore means that the proposal has no gap the criteria name, not
+that it has no weakness. The NIH practice proposal scored 85 to 87 of 100 with five
+known weaknesses. Use the report to find what is missing, and have a colleague judge
+the science.
+
+A revision does show in the scores. On the IGoR practice proposal, the three
+criteria whose sections were fixed rose by 2 to 4 points, while the 13 unchanged
+criteria moved by 0.2 points on average. A change of 2 points or more on one
+criterion is a real change; a change under 1 point is within the noise between
+runs. Each criterion reads only its own section, so put a fix in the section that
+the criterion reads (the dry run shows which).
+
 ## Creating a config for a new proposal
 
 `draft_config.py` has a model write the config from the solicitation. It sends the
