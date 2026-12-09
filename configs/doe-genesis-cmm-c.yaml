@@ -1,0 +1,156 @@
+# DE-FOA-0003612 (Genesis Mission), Topic 3 Critical Minerals, Focus Area C
+# (Economic Modeling and Market Analysis), Phase I. Drafted 2026-12-09 with
+# --no-base: the DOE Office of Science base does not carry Genesis's own
+# criteria (AI advantage, Team/Resources/Management as one criterion). Point
+# weights are the model's; the RFA lists criteria in order of importance only.
+# Criterion 5 (Budget) is not scored: the budget is not in the narrative.
+# Hand edits after drafting and --revise:
+#   - removed stop_marker "References": it hid Appendices 2-4, which C2.3 and
+#     C3.1 need.
+#   - C2.2 also reads 6.1 (Aim 1); C3.1 and C3.2 also read 5 (Introduction),
+#     where the team is described.
+#   - C4.1 reads 3, 5, 6 and 6.1. The RFA's Phase I outline has no section for
+#     commercialization, so writers put it where it fits; read only 3 and 6, it
+#     scored 0 for two revisions whose material sat in 5 and in 6.1.
+name: "DOE Genesis Mission - Focus Area 3-C (Critical Minerals Economic Modeling)"
+total_points: 100
+reviewer_role: "a DOE merit reviewer evaluating a Phase I Genesis Mission proposal for Focus Area 3-C"
+models:
+  - llama3.3:70b
+  - qwen3.6:27b
+providers:
+  uva:
+    kind: openai
+    base_url: https://open-webui.rc.virginia.edu/api/
+    api_key_env: UVARC_GenAI_API
+max_section_chars: 35000
+num_ctx: 32768
+rfa_context: >
+  The Genesis Mission seeks interdisciplinary teams to accelerate scientific discovery and R&D workflows using novel AI models and frameworks, addressing energy, environmental, and nuclear challenges. Focus Area 3-C requires implementing ATHENA to synthesize critical mineral supply and demand datasets for scenario analysis of policy interventions and market disruptions. Phase II applications are not accepted in this focus area. Teams must be multi-institutional with partners from at least two categories including DOE/NNSA National Laboratory or Scientific User Facility, Industry, and/or IHE/Non-profit/Other. Teams must participate in Genesis Mission coordination activities and utilize the platform for hosting data and models with discoverable metadata.
+rfa_context_sources:
+  - says: "The Genesis Mission seeks interdisciplinary teams to accelerate scientific discovery and R&D workflows using novel AI models and frameworks, addressing energy, environmental, and nuclear challenges."
+    source: "interdisciplinary teams addressing the Genesis Mission National Science and Technology Challenges to accelerate scientific discovery and research and development (R&D) workflows using novel artificial intelligence (AI) models and frameworks"
+  - says: "Focus Area 3-C requires implementing ATHENA to synthesize critical mineral supply and demand datasets for scenario analysis of policy interventions and market disruptions."
+    source: "Implement ATHENA (AI-Toolkit for Holistic Economic Network Analysis) to synthesize critical mineral supply and demand datasets, enabling scenario analysis of policy interventions and geopolitical disruptions on critical mineral markets"
+  - says: "Phase II applications are not accepted in this focus area."
+    source: "PHASE II APPLICATIONS WILL NOT BE ACCEPTED IN THIS FOCUS AREA."
+  - says: "Teams must be multi-institutional with partners from at least two categories including DOE/NNSA National Laboratory or Scientific User Facility, Industry, and/or IHE/Non-profit/Other."
+    source: "In Phase I, applicants must propose small teams with partner institutions from at least two of the following categories: (1) DOE/NNSA National Laboratory or a Scientific User Facility, (2) Industry, and (3) Institute of Higher Education (IHE)/Non-profit/Other."
+  - says: "Teams must participate in Genesis Mission coordination activities and utilize the platform for hosting data and models with discoverable metadata."
+    source:
+      - "each team is expected to participate in coordination activities across the Genesis Mission for data, models, and infrastructure"
+      - "All teams are expected to take advantage of the platform when practical, including by hosting data, models, and other artifacts on the platform along with metadata making those artifacts discoverable by, and reusable by, other appropriately authorized users."
+heading_patterns:
+  - {pattern: '^[#*\s\[]*PROJECT\s+SUMMARY\s+\(field\s+7\)', id: "1"}
+  - {pattern: '^[#*\s\[]*Co\-investigators\*\*:', id: "2"}
+  - {pattern: '^[#*\s\[]*Vision:', id: "3"}
+  - {pattern: '^[#*\s\[]*Description\s+of\s+the\s+proposed\s+research', id: "4"}
+  - {pattern: '^[#*\s\[]*Introduction', id: "5"}
+  - {pattern: '^[#*\s\[]*Proposed\s+Research\s+and\s+Methods\s+\(1\.5\s+pages\)', id: "6"}
+  - {pattern: '^[#*\s\[]*Aim\s+1:\s+Resilience\s+analysis\s+of\s+supply\s+chains\s+for\s+critical', id: "6.1"}
+  - {pattern: '^[#*\s\[]*Milestones\s+in\s+the\s+Nine\s+Months\s+\(1\s+page\)', id: "7"}
+  - {pattern: '^[#*\s\[]*Data\s+Sources\s+and\s+Models\s+\(approximately\s+0\.5\s+page\)', id: "8"}
+  - {pattern: '^[#*\s\[]*Decision\s+Gate\s+Metrics\s+\(approximately\s+0\.5\s+page\)', id: "9"}
+  - {pattern: '^[#*\s\[]*References', id: "10"}
+  - {pattern: '^[#*\s\[]*APPENDIX\s+2:\s+FACILITIES\s+\&\s+OTHER\s+RESOURCES', id: "11"}
+  - {pattern: '^[#*\s\[]*Computational\s+Resources', id: "12"}
+  - {pattern: '^[#*\s\[]*APPENDIX\s+3:\s+EQUIPMENT', id: "13"}
+  - {pattern: '^[#*\s\[]*APPENDIX\s+4:\s+DATA\s+MANAGEMENT\s+AND\s+SHARING\s+PLAN', id: "14"}
+section_groups: {}
+section_totals:
+  "C1 — Scientific and Technical Merit": 35
+  "C2 — Technical Approach": 30
+  "C3 — Team and Resources": 20
+  "C4 — Commercialization Potential": 15
+unscored_sections: ["1", "10"]
+criteria:
+  # Criterion 1: Scientific and/or Technical Merit and Impact (most important)
+  - sections: ["4", "5", "6"]
+    group: "C1 — Scientific and Technical Merit"
+    name: "C1.1: Scientific innovation and AI advantage"
+    max: 20
+    points_basis: ours
+    look_for: >
+      Clear articulation of scientific innovation and how the proposed research achieves AI advantage. Quantitative analysis of whether the approach is on a trajectory toward transformative scientific capability. Novelty of the AI models and frameworks proposed.
+    source: "What is the scientific innovation of the proposed research? How well does the proposed research achieve AI advantage?"
+  - sections: ["3", "4", "5", "6"]
+    group: "C1 — Scientific and Technical Merit"
+    name: "C1.2: Alignment with focus area and mission"
+    max: 15
+    points_basis: ours
+    look_for: >
+      Explicit alignment with Focus Area 3-C objectives (ATHENA implementation for critical mineral supply/demand analysis). Contribution to the Genesis Mission National Science and Technology Challenges. Articulation of contribution to the related scientific community or mission application.
+    source: 
+      - "How well does the proposed technology align with the focus area specific objectives cited in the RFA?"
+      - "How well does the proposed work articulate its contribution to the related scientific community or mission application?"
+  # Criterion 2: Technical Approach, Methods, and Feasibility
+  - sections: ["6", "6.1"]
+    group: "C2 — Technical Approach"
+    name: "C2.1: Methodology, design, and pipeline"
+    max: 15
+    points_basis: ours
+    look_for: >
+      Logically sound and well-justified methodology. Description of the full pipeline: data generation/curation, experiments/observation, AI model training/fine-tuning/inferencing, and integration into scientific/engineering workflows. Innovative concepts or methods employed.
+    source:
+      - "How logically sound, well justified, and appropriate is the proposed methodology for achieving the stated objectives?"
+      - "Applications should describe the full pipeline of data generation and curation; experiments and observation, AI model training, fine tuning, and inferencing; and integration, using agentic techniques or otherwise, into a capability of use for science or engineering."
+  - sections: ["6", "6.1", "7", "9"]
+    group: "C2 — Technical Approach"
+    name: "C2.2: Feasibility, risks, and mitigation"
+    max: 10
+    points_basis: ours
+    look_for: >
+      Identification of potential challenges and risks with reasonable mitigation strategies. Clear and realistic timeline for key project activities and milestones. Experimental design, theoretical models, and/or computational simulations that are robust and adequately detailed.
+    source: "Have potential challenges and risks been identified, and are the proposed mitigation strategies reasonable and comprehensive?"
+  - sections: ["8", "14"]
+    group: "C2 — Technical Approach"
+    name: "C2.3: Data strategy and protection"
+    max: 5
+    points_basis: ours
+    look_for: >
+      Description of data sources and models. Plan for protecting sensitive or proprietary data during preparation and AI training while maximizing value. Addressing FAIR principles for data, software, and models.
+    source: "the application should describe how the data preparation process and/or the AI training process will appropriately protect sensitive aspects of the data while maximizing the value of the resulting AI capability."
+  # Criterion 3: Team, Resources, and Management
+  - sections: ["2", "5", "11", "12", "13"]
+    group: "C3 — Team and Resources"
+    name: "C3.1: Team expertise and qualifications"
+    max: 10
+    points_basis: ours
+    look_for: >
+      Well-qualified research team with necessary expertise across relevant disciplines (AI, economic modeling, critical minerals). Clear evidence of capability to carry out the proposed work.
+    source: "How well-qualified is the research team to carry out the proposed work? Does the project team possess the necessary expertise across all relevant disciplines to be successful?"
+  - sections: ["2", "5"]
+    group: "C3 — Team and Resources"
+    name: "C3.2: Multi-institutional teaming structure"
+    max: 10
+    points_basis: ours
+    look_for: >
+      Multi-institutional team with partner institutions from at least two categories: (1) DOE/NNSA National Laboratory or Scientific User Facility, (2) Industry, and (3) Institute of Higher Education/Non-profit/Other. Clear, well-coordinated collaboration with appropriately balanced responsibilities and clearly defined roles.
+    source: "In Phase I, applicants must propose small teams with partner institutions from at least two of the following categories: (1) DOE/NNSA National Laboratory or a Scientific User Facility, (2) Industry, and (3) Institute of Higher Education (IHE)/Non-profit/Other."
+  # Criterion 4: Commercialization Potential (for applied technology)
+  - sections: ["3", "5", "6", "6.1"]
+    group: "C4 — Commercialization Potential"
+    name: "C4.1: Commercialization and transition strategy"
+    max: 15
+    points_basis: ours
+    look_for: >
+      Credible strategy for technology transfer and/or commercialization beyond the project's duration. Identified market opportunities and preliminary techno-economic analysis. Potential for adoption by industry and barriers addressed.
+    source: "Does the application articulate a credible strategy for technology transfer and/or commercialization beyond the project's duration?"
+  # Note: Criterion 5 (Budget and Cost-Effectiveness) is omitted because it is evaluated from the separate Budget Justification and Cost Proposal documents, not the Project Narrative.
+keywords:
+  - {pattern: "ATHENA|AI-Toolkit for Holistic Economic Network Analysis", category: "Focus Area Requirements"}
+  - {pattern: "critical mineral supply and demand", category: "Focus Area Requirements"}
+  - {pattern: "scenario analysis", category: "Focus Area Requirements"}
+  - {pattern: "Benchmark Minerals Intelligence|Bloomberg BNEF|S&P Global", category: "Focus Area Requirements"}
+  - {pattern: "multi-institutional|partner institutions", category: "Teaming Requirements"}
+  - {pattern: "DOE/NNSA National Laboratory|Scientific User Facility", category: "Teaming Requirements"}
+  - {pattern: "Letter of Commitment", category: "Required Attachments"}
+  - {pattern: "Transparency of Foreign Connections", category: "Required Attachments"}
+  - {pattern: "Buy America", category: "Compliance"}
+  - {pattern: "artificial intelligence tools|generative artificial intelligence", category: "Compliance"}
+  - {pattern: "FAIR|Findable, Accessible, Interoperable, and Reusable", category: "Data Management"}
+  - {pattern: "open.?source|opensource", category: "Data Management"}
+  - {pattern: "SPDX", category: "Data Management"}
+  - {pattern: "full pipeline|data generation and curation", category: "Technical Requirements"}
+  - {pattern: "AI advantage", category: "Technical Requirements"}
+  - {pattern: "decision gate metrics|milestones", category: "Technical Requirements"}
