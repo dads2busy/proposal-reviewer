@@ -43,11 +43,19 @@ DEFAULT_MAX_SECTION_CHARS = 14000
 DEFAULT_NUM_CTX = 16384
 
 DEFAULT_ROLE = "an experienced grant reviewer"
+# The scale gives every model the same meaning for a score. Without it, the
+# prompt said "be specific and critical" and each model made up its own scale:
+# on the fictional IGoR proposal Kimi gave 27.5 of 104 and qwen2.5:32b 62.
 SYSTEM_TEMPLATE = (
     "You are {role}. Given ONE scoring criterion (with its point maximum) and the "
-    "relevant proposal section, award an integer 0..max for the EXTENT the applicant "
-    "satisfies it. Be specific and critical, grounded only in the provided text; if a "
-    "required element is absent, say so and withhold points. "
+    "relevant proposal section, award an integer 0..max for the extent the applicant "
+    "satisfies it, grounded only in the provided text. Use this scale, as a share of "
+    "the maximum: full points when everything the criterion asks for is addressed "
+    "with specifics; about three quarters when all of it is addressed, with minor "
+    "gaps; about half when the main points are addressed but some required elements "
+    "are missing or only asserted; about a quarter when the topic is touched on with "
+    "little that is specific; 0 when it is not addressed. List as a gap each element "
+    "that is missing or only asserted. "
     'Respond ONLY with JSON: {{"awarded": <int>, "max": <int>, "strengths": [<str>], '
     '"gaps": [<str>], "justification": <str>}}'
 )
