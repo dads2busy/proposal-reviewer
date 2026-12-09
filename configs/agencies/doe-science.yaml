@@ -3,9 +3,9 @@
 # Assistance Program, which 10 CFR 605 governs. A solicitation config extends this
 # file and adds only what the funding opportunity changes (extra criteria, page
 # limits, required sections). It is not for DOE funding opportunities outside the
-# Office of Science rule, such as the Genesis Mission RFA (DE-FOA-0003612, see
-# configs/doe-genesis-16a.yaml), which cites 10 CFR 605 only as a governing regulation
-# and publishes its own criteria.
+# Office of Science's standard criteria, such as the Genesis Mission RFA
+# (DE-FOA-0003612, see configs/doe-genesis-16a.yaml), which cites 10 CFR 605.10(d)
+# but publishes its own criteria.
 #
 # SOURCES (retrieved 2026-12-07)
 # - 10 CFR 605.10(d), "Application evaluation and selection", eCFR as amended at

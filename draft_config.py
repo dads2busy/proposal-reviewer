@@ -119,12 +119,15 @@ SPONSORS = [
      "label": "NIH"},
     {"base": "agencies/doe-science.yaml",
      # DE-FOA numbers or the department name propose it. Confirm needs the Office of
-     # Science and the merit review citation "10 CFR 605.10 (d)" that its NOFOs carry.
-     # An RFA that names 10 CFR 605 only among its governing regulations (the Genesis
-     # Mission RFA, DE-FOA-0003612) cites no 605.10(d), so it is not claimed.
+     # Science, the merit review citation "10 CFR 605.10 (d)", and the name of the
+     # rule's second criterion, which Office of Science NOFOs print in their list of
+     # criteria. The Genesis Mission RFA (DE-FOA-0003612) names the Office of Science
+     # and cites 605.10(d) too, but lists criteria of its own instead, so the
+     # criterion name is what keeps it from being claimed.
      "propose": r"\bDE-FOA-\d{7}\b|Department of Energy",
      "confirm": r"(?s)(?=.*Office of Science)"
-                r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))",
+                r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))"
+                r"(?=.*Appropriateness\s+of\s+the\s+Proposed\s+Method\s+or\s+Approach)",
      "label": "DOE Office of Science"},
     {"base": "agencies/dod-cdmrp.yaml",
      # HT9425 funding opportunity numbers (written with or without dashes) or the
@@ -206,6 +209,68 @@ class DraftError(Exception):
 
 
 # ── prompt text ─────────────────────────────────────────────────────
+# Funding opportunity numbers, one pattern per sponsor format. Drafting looks for
+# them at the start of the solicitation, searches configs/ for a config that names
+# the same one, and writes them into the new config's first line so a later draft
+# finds it. Numbers are compared without dashes or spaces, since CDMRP writes
+# HT9425-26-PRMRP-DA and HT942526PRMRPDA for the same announcement. "NSF 24-1" (the
+# PAPPG) has a one-digit suffix and is not matched.
+SOLICITATION_NUMBER = re.compile(
+    r"\bDE-FOA-\d{7}\b"                                    # DOE
+    r"|\bNSF\s?\d{2}-\d{3}\b"                               # NSF
+    r"|\b(?:PAR|PAS|PA|RFA)-(?:[A-Z]{2}-)?\d{2}-\d{3}\b"     # NIH
+    r"|\bHT9425-?\d{2}-?[A-Z0-9]+(?:-[A-Z0-9]+)*"           # DoD CDMRP
+    r"|\bCDC-RFA-[A-Z]{2}-\d{2}-\d{4}\b")                  # CDC
+SOLICITATION_LINE = "# Solicitation: "
+
+
+def _canonical_number(number):
+    return re.sub(r"[^A-Z0-9]", "", number.upper())
+
+
+def solicitation_numbers(text):
+    """The funding opportunity numbers in `text`, in order, each listed once."""
+    seen, found = set(), []
+    for m in SOLICITATION_NUMBER.finditer(text):
+        key = _canonical_number(m.group(0))
+        if key not in seen:
+            seen.add(key)
+            found.append(m.group(0))
+    return found
+
+
+def configs_naming(numbers, configs_dir):
+    """Configs under `configs_dir` that name any of `numbers`, anywhere in the file.
+    The sponsor bases under agencies/ are skipped: they name no solicitation."""
+    wanted = {_canonical_number(n) for n in numbers}
+    if not wanted:
+        return []
+    found = []
+    for path in sorted(Path(configs_dir).rglob("*.yaml")):
+        if "agencies" in path.relative_to(configs_dir).parts:
+            continue
+        try:
+            text = path.read_text()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if wanted & {_canonical_number(n) for n in solicitation_numbers(text)}:
+            found.append(path)
+    return found
+
+
+def solicitation_line(numbers):
+    return SOLICITATION_LINE + ", ".join(numbers) + "\n" if numbers else ""
+
+
+def carry_solicitation_line(old_text, new_text):
+    """A revised config keeps the old one's solicitation line: the model's reply
+    is new YAML and usually leaves comments out."""
+    line = next((l for l in old_text.splitlines() if l.startswith(SOLICITATION_LINE)), None)
+    if line is None or line in new_text.splitlines():
+        return new_text
+    return line + "\n" + new_text
+
+
 def load_prompts(doc_text):
     """(draft_prompt, revise_prompt, extend_prompt) from docs/new-config-prompt.md.
 
@@ -1501,7 +1566,8 @@ def main():
     ap.add_argument("--model", default=DEFAULT_MODEL,
                     help=f"Model to use (default: {DEFAULT_MODEL!r})")
     ap.add_argument("--force", action="store_true",
-                    help="Overwrite an existing --out config")
+                    help="Overwrite an existing --out config, and draft even when a "
+                         "config in configs/ names the same solicitation number")
     grp = ap.add_mutually_exclusive_group()
     grp.add_argument("--base", metavar="NAME",
                      help="Extend configs/agencies/NAME.yaml instead of detecting "
@@ -1606,6 +1672,26 @@ def main():
                      f"describe the program, the required outline and the evaluation "
                      f"criteria (--pages FIRST-LAST for a single PDF).")
         solicitation_text = "\n\n".join(t for _, t in sol_texts)
+        numbers = solicitation_numbers("\n".join(t[:PROPOSE_CHARS] for _, t in sol_texts))
+        if not numbers:
+            print("No solicitation number found at the start of the solicitation, so "
+                  "configs/ was not checked for a config already drafted from it.",
+                  file=sys.stderr)
+        else:
+            existing = configs_naming(numbers, config_loader.CONFIGS_DIR)
+            if existing:
+                names = ", ".join(str(p.relative_to(config_loader.CONFIGS_DIR.parent))
+                                  for p in existing)
+                found = (f"{names} already "
+                         f"{'names' if len(existing) == 1 else 'name'} "
+                         f"{', '.join(numbers)}.")
+                if not args.force:
+                    which = "it is" if len(existing) == 1 else "one of them is"
+                    sys.exit(f"{found} If {which} for this proposal, review with it, and "
+                             "fix its mapping with --revise CONFIG --proposal DRAFT. If "
+                             "this proposal needs its own config, for example for a "
+                             "different focus area, pass --force to draft one.")
+                print(f"{found} Drafting a new config anyway (--force).", file=sys.stderr)
         if args.no_base:
             reason = "--no-base"
         elif args.base:
@@ -1752,6 +1838,10 @@ def main():
         else:
             extra = requirements.notes_section([], failed=req_failed)
             req_line = f"requirements: no list ({req_failed}); check by hand"
+    if revising:
+        text = carry_solicitation_line(out.read_text(), text)
+    else:
+        text = solicitation_line(numbers) + text
     notes_path = write_outputs(out, text, notes, args.model, trace,
                                revising=revising, extra=extra)
     print(f"Wrote {out} and {notes_path.name}", file=sys.stderr)
