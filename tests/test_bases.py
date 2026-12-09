@@ -807,6 +807,23 @@ class TestEveryConfig(unittest.TestCase):
                     self.assertNotIn("TRUNCATED", out.getvalue())
                     self.assertTrue([r for r in rows if re.match(r"^ *[^ ]+ +yes +", r)])
 
+    def test_igor_practice_versions_dry_run_clean(self):
+        """The IGoR practice proposal and its revision both find every section of
+        arpa-h-igor.yaml untruncated, so their reviews can be compared."""
+        cfg = cl.load_config(cl.CONFIGS_DIR / "arpa-h-igor.yaml")
+        kit = cl.CONFIGS_DIR.parent / "examples" / "igor-practice"
+        for name in ("proposal.md", "proposal-revised.md"):
+            with self.subTest(proposal=name):
+                whole = pr.extract_text(kit / name)
+                text = pr.cut_at_stop_marker(whole, cfg.get("stop_marker"))
+                sections = pr.parse_sections(text, cfg.get("heading_patterns"))
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    pr.dry_run(cfg, sections, text, keyword_text=whole)
+                rows = out.getvalue().splitlines()
+                self.assertFalse([r for r in rows if re.match(r"^ *[^ ]+ +NO +", r)])
+                self.assertNotIn("TRUNCATED", out.getvalue())
+
 
 
 class TestAttachmentMappings(unittest.TestCase):

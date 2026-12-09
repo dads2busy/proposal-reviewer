@@ -71,6 +71,48 @@ After a one-time `bash setup_rivanna.sh --pull-models` (about 43 GB), add `--hyb
 to exercise 1. The report then compares Kimi with `qwen2.5:32b`, a model from a
 different family, instead of two samples of Kimi.
 
+## Exercise 5: review a revision
+
+A proposal is reviewed again after every revision, so the report has to show a fix
+as a fix. `proposal-revised.md` is the same proposal with three of the weaknesses in
+the answer key fixed, and nothing else changed:
+
+- Section 5 adds two technical risks and a managerial one, and gives every risk a
+  named alternative approach with the point at which it is used.
+- Section 6 names the license (Apache 2.0), a business model, two partners with
+  letters of intent, and estimates of the market and of paying subscribers.
+- Section 7.2 names a project manager and a software architect, with their duties.
+
+Review it with the same config, and compare the two reports criterion by criterion:
+
+    bash run_review.sh examples/igor-practice/proposal-revised.md \
+        configs/arpa-h-igor.yaml --outdir ~/reviews/practice-revised
+
+On 2026-12-08 we reviewed each version twice (UVA only, so four Kimi samples per
+version):
+
+| Criterion | Max | Original | Revised |
+|---|---|---|---|
+| C1: Risk mitigation, contingency, and alternative approaches | 4 | 1, 1, 1, 1 | 3, 4, 4, 3 |
+| C2: PI, organization, and management roles | 10 | 2, 2, 2, 2 | 7, 6, 6, 6 |
+| C3: Commercialization and transition path | 6 | 1, 1, 1, 1 | 2, 3, 3, 3 |
+| Total | 100 | 29, 32, 30, 29 | 38, 37, 40, 37 |
+
+The 13 criteria that read unchanged sections moved by 0.19 points on average
+between the versions, and by 0.75 at most. A change of 2 points or more on one
+criterion is therefore a real change; under 1 point is noise. The samples of one
+criterion, C2: Team expertise, spread over 3 points within a version, and the report
+marks it ★ as unstable. The revised reports no longer flag the project manager, the
+software architect, the partners or the alternative approaches, and still flag
+the weaknesses left in: the related disease area, impact without figures, the
+Domain-Driven Design workshop and connect-a-thon, and how TA responsibilities are
+divided.
+
+Each criterion reads only its own section. The TA3 criterion still reported no
+open-source licensing, which is true of section 4.3: the license is named in
+section 6. Write a fix in the section the criterion reads; the dry-run table shows
+which one that is.
+
 ## Answer key
 
 These are the weaknesses written into `proposal.md`, and what a UVA-only review with
