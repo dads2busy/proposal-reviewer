@@ -430,6 +430,20 @@ def review_with_model(model, cfg, sections, full_text, chat_fn=None, label=None)
 
 
 # ── keyword pass ────────────────────────────────────────────────────
+_PHRASE_MAX = 60
+
+
+def keyword_phrase(pattern):
+    """A readable phrase for a keyword pattern: alternatives joined by "or",
+    other regex characters dropped, and a long one cut at a word with "…"."""
+    plain = re.sub(r"\s*\|\s*", " or ", pattern)
+    plain = re.sub(r"[\\^$.?*+()\[\]]", "", plain).strip()
+    if len(plain) <= _PHRASE_MAX:
+        return plain
+    cut = plain[:_PHRASE_MAX].rsplit(" ", 1)[0]
+    return re.sub(r"\s+or$", "", cut) + "…"
+
+
 def keyword_scan(text, keywords):
     # Collapse whitespace first: pandoc wraps .docx text at about 72 columns, so
     # a multi-word phrase often straddles a line break and a literal space in the
@@ -438,7 +452,7 @@ def keyword_scan(text, keywords):
     rows = []
     for kw in keywords:
         pat = kw["pattern"]
-        plain = re.sub(r"[\\^$.?*+()\[\]|]", "", pat)[:42]
+        plain = keyword_phrase(pat)
         label = kw.get("label") or plain
         # A label that is not the phrase itself ("TDD") hides what was searched
         # for, so the report shows the phrase beside it.

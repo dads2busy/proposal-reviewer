@@ -49,6 +49,40 @@ class TestPatternCase(unittest.TestCase):
         self.assertIn("TDD (task description document)", table)
 
 
+class TestPhraseFromPattern(unittest.TestCase):
+    """A keyword without a label is shown by a phrase made from its pattern."""
+
+    def missing(self, pattern):
+        _, _, missing = keyword_scan("nothing here", [{"pattern": pattern, "category": "c"}])
+        return missing[0][0]
+
+    def test_alternatives_read_as_or(self):
+        # A DOE draft showed "DOE/NNSA National LaboratoryScientific Use" for
+        # "DOE/NNSA National Laboratory|Scientific User Facility".
+        self.assertEqual(self.missing("Letter of Commitment|letters of support"),
+                         "Letter of Commitment or letters of support")
+
+    def test_long_phrase_is_cut_at_a_word(self):
+        phrase = self.missing("DOE/NNSA National Laboratory|Scientific User Facility"
+                              "|Institute of Higher Education")
+        self.assertTrue(phrase.endswith("…"))
+        self.assertLessEqual(len(phrase), 61)
+        self.assertTrue(phrase.startswith("DOE/NNSA National Laboratory or Scientific"))
+        self.assertNotIn("Facilit…", phrase)
+
+    def test_other_regex_characters_are_dropped(self):
+        self.assertEqual(self.missing("connect.?a.?thon"), "connectathon")
+        self.assertEqual(self.missing("(cycle|lead) time"), "cycle or lead time")
+
+    def test_short_phrase_is_unchanged(self):
+        self.assertEqual(self.missing("Buy America"), "Buy America")
+
+    def test_label_matching_the_phrase_is_kept_alone(self):
+        _, _, missing = keyword_scan("x", [{"pattern": "SPDX|software bill", "category": "c",
+                                            "label": "SPDX"}])
+        self.assertEqual(missing[0][0], "SPDX")
+
+
 class TestKeywordsSeeAppendices(unittest.TestCase):
     """The stop marker trims scored text only; an attachment after it still counts."""
     DOC = ("# 1. Narrative\nWe study cycle time.\n\n# Appendix 1\nBiosketch\n\n"
