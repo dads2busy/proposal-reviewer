@@ -458,7 +458,9 @@ def build_heading_pattern(line, text):
         short.append(w)
         size += 1 + len(w)
     lines = text.splitlines()
-    target = line.strip()
+    # Compare with whitespace collapsed: models copy a line with a double space
+    # as one, and a non-breaking space or a tab as a plain space.
+    target = " ".join(line.split())
     for cand in ([short, words] if len(short) < len(words) else [words]):
         pattern = _PATTERN_HEAD + r"\s+".join(re.escape(w) for w in cand)
         rx = re.compile(pattern)
@@ -466,7 +468,7 @@ def build_heading_pattern(line, text):
             if "...." in ln or _toc_link(lines, i):
                 continue
             if rx.search(ln.strip()):
-                if ln.strip() == target:
+                if " ".join(ln.split()) == target:
                     return pattern
                 break
     return None

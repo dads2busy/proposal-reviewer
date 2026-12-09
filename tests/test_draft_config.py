@@ -1427,6 +1427,31 @@ class TestSectionHeadings(unittest.TestCase):
         text = "TA3. Interop\nmore\n**TA3. Interop**\nbody\n"
         self.assertIsNone(dc.build_heading_pattern("**TA3. Interop**", text))
 
+    def test_line_differing_only_in_whitespace_matches(self):
+        # Models copy a heading line with its whitespace normalized: a double
+        # space becomes one, a non-breaking space or a tab a plain space.
+        from proposal_reviewer import parse_sections
+        cases = [("##  PROJECT SUMMARY (field 7)", "## PROJECT SUMMARY (field 7)"),
+                 ("**APPENDIX 4: DATA PLAN\xa0**", "**APPENDIX 4: DATA PLAN **"),
+                 ("**APPENDIX\t3: EQUIPMENT**", "**APPENDIX 3: EQUIPMENT**")]
+        for in_draft, copied in cases:
+            with self.subTest(in_draft=in_draft):
+                text = "# 1 Aims\nx\n" + in_draft + "\nbody\n"
+                p = dc.build_heading_pattern(copied, text)
+                self.assertIsNotNone(p)
+                secs = parse_sections(text, [{"pattern": p, "id": "A"}])
+                self.assertEqual(secs["A"]["body"], "body")
+                cfg = {"section_headings": [{"line": copied, "id": "A"}]}
+                self.assertEqual(dc.section_heading_problems(cfg, text), [])
+
+    def test_whitespace_does_not_excuse_other_differences(self):
+        text = "# 1 Aims\nx\n##  PROJECT SUMMARY (field 7)\nbody\n"
+        self.assertIsNone(dc.build_heading_pattern("## PROJECT SUMMARY (field 8)", text))
+
+    def test_earlier_line_differing_only_in_whitespace_is_unmatchable(self):
+        text = "TA3.  Interop\nmore\n**TA3. Interop**\nbody\n"
+        self.assertIsNone(dc.build_heading_pattern("**TA3. Interop**", text))
+
     def test_unmatchable_is_reported_by_id(self):
         text = "# 1 Aims\nx\n"
         self.assertIsNone(dc.build_heading_pattern("**Secret Plan Words**", text))
