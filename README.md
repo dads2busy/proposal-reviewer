@@ -179,12 +179,24 @@ that it has no weakness. The NIH practice proposal scored 85 to 87 of 100 with f
 known weaknesses. Use the report to find what is missing, and have a colleague judge
 the science.
 
-A revision does show in the scores. On the IGoR practice proposal, the three
-criteria whose sections were fixed rose by 2 to 4 points, while the 13 unchanged
-criteria moved by 0.2 points on average. A change of 2 points or more on one
-criterion is a real change; a change under 1 point is within the noise between
-runs. Each criterion reads only its own section, so put a fix in the section that
-the criterion reads (the dry run shows which).
+A revision shows in the scores when the fix is large enough and sits in a section
+the criterion reads. On the IGoR practice proposal, the three criteria whose
+sections were fixed rose by 2 to 4 points. On a DOE Genesis proposal, two
+revisions added commercialization material, and that criterion rose from 3 of 15
+to 6 and 8.
+
+How far a score moves between runs of the same draft depends on the proposal. On
+the IGoR proposal, the 13 unchanged criteria moved by 0.2 points on average. On
+the DOE proposal, three reviews of the same draft gave one 20-point criterion 9.5,
+11.5 and 12. So before you judge a revision, review the unchanged draft twice. A
+change on one criterion is real when it is larger than the spread between those
+two reviews and goes the same way in both samples.
+
+Each criterion reads only its own sections; the dry run shows which. If a fix
+belongs in a section that the criterion does not read, change the mapping with
+`--revise` or by hand rather than move the text. The DOE commercialization
+criterion scored 0 for both revisions until it was mapped to the sections where
+they had put the material.
 
 ## Creating a config for a new proposal
 
