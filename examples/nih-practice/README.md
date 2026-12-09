@@ -36,13 +36,23 @@ with this proposal and config:
 
 ## Known weaknesses
 
-These were written into the proposal. We have not yet run a full review of it, so
-the table does not say which of them a review catches.
+These were written into the proposal. On 2026-12-09 we reviewed it three times,
+UVA only (Kimi, two samples per review): twice with
+`configs/agencies/nih-research.yaml` and once with a config drafted from
+PA-25-301, which added no criteria to the base. The last column says how many of
+the three reports flag each weakness.
 
-| Weakness | Where |
-|---|---|
-| Innovation is modest, and the section says so | Innovation |
-| No power estimate for the blood pressure analysis in the linked subset | Aim 2 |
-| The linked health records come from one region | Aim 2 |
-| Team and environment get one short paragraph, with no mention of the Tri-River network's agreement to take part | Team and environment |
-| Sex is reported but no biological variable is considered beyond it | Aim 1 |
+| Weakness | Where | Flagged |
+|---|---|---|
+| Innovation is modest, and the section says so | Innovation | 2 of 3, and 1 partly ("could be more explicitly articulated") |
+| No power estimate for the blood pressure analysis in the linked subset | Aim 2 | 1 of 3 |
+| The linked health records come from one region | Aim 2 | 3 of 3 |
+| Team and environment get one short paragraph, with no mention of the Tri-River network's agreement to take part | Team and environment | partly in 3 of 3: "minimal detail on institutional commitments", never the missing agreement; the two criteria scored 3 to 5 of 5 |
+| Sex is reported but no biological variable is considered beyond it | Aim 1 | 1 of 3, partly ("limited discussion of biological mechanisms underlying potential sex differences") |
+
+The proposal has a paragraph on sex and other biological variables that argues
+none is expected, and the models mostly accepted it. Totals were 85 to 87 of 100
+across the six samples, and no criterion's score varied by more than 2 points.
+This proposal's weaknesses are subtler than the IGoR kit's, and the reviews catch
+fewer of them: read a high score as "no gap the criteria name", not as "no
+weakness".
