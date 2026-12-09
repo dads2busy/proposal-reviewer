@@ -104,6 +104,12 @@ measured on a 318-token prompt and does not survive at real section sizes.
   that when they call `review_with_model` without `samples`. The range is a floor
   on run-to-run noise, not a test for a real change: one DOE review of an unchanged
   draft scored a criterion 12 and 12, and another 10 and 9.
+- The scoring prompt (`SYSTEM_TEMPLATE`) gives a shared scale (full, three
+  quarters, half, a quarter, 0). It replaced "be specific and critical" on
+  2026-12-09; scores from before and after are not comparable. The scale did not
+  make Kimi and qwen2.5:32b agree: qwen rarely scores low, so their totals differ
+  little on strong drafts and a lot on weak ones. Do not reword the hybrid report
+  to imply the totals are comparable.
 - Secrets live in `.env` (gitignored, and `chmod 600`'d on read); configs name the variable
   via `api_key_env` and never hold a value. The engine rejects a literal `api_key:`.
 - Reports are written next to the PROPOSAL file by default; `--outdir DIR` overrides it

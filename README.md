@@ -159,6 +159,20 @@ points and lists strengths and gaps. A criterion whose section cannot be found g
 0 without a model call. The keyword scan is reported separately and does not change
 any score.
 
+Since 2026-12-09 the models score on a stated scale: full points when everything
+the criterion asks for is addressed with specifics, about three quarters with minor
+gaps, about half when required elements are missing or only asserted, about a
+quarter when the topic is only touched on, and 0 when it is not addressed. Before,
+they were told only to be critical, and Kimi scored weak proposals lower. Do not
+compare a score from before that date with one from after it; review the earlier
+draft again instead.
+
+In a hybrid review, the two models' totals are not on the same footing.
+`qwen2.5:32b` rarely scores low. On a strong proposal the two stay close (Kimi 66
+and qwen 81.5 of 104 on one IGoR draft), but on the weak practice proposal Kimi
+gave 39 and qwen 67.5. Use the gaps that both models name, which are what the
+priority gaps and recommendations are built from, rather than either total.
+
 ### What a review can and cannot tell you
 
 A review checks whether the proposal covers what the criteria ask for. It is a
