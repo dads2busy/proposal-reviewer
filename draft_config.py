@@ -119,12 +119,15 @@ SPONSORS = [
      "label": "NIH"},
     {"base": "agencies/doe-science.yaml",
      # DE-FOA numbers or the department name propose it. Confirm needs the Office of
-     # Science and the merit review citation "10 CFR 605.10 (d)" that its NOFOs carry.
-     # An RFA that names 10 CFR 605 only among its governing regulations (the Genesis
-     # Mission RFA, DE-FOA-0003612) cites no 605.10(d), so it is not claimed.
+     # Science, the merit review citation "10 CFR 605.10 (d)", and the name of the
+     # rule's second criterion, which Office of Science NOFOs print in their list of
+     # criteria. The Genesis Mission RFA (DE-FOA-0003612) names the Office of Science
+     # and cites 605.10(d) too, but lists criteria of its own instead, so the
+     # criterion name is what keeps it from being claimed.
      "propose": r"\bDE-FOA-\d{7}\b|Department of Energy",
      "confirm": r"(?s)(?=.*Office of Science)"
-                r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))",
+                r"(?=.*10\s*C\.?F\.?R\.?\s*(?:§\s*)?605\.10\s*\(d\))"
+                r"(?=.*Appropriateness\s+of\s+the\s+Proposed\s+Method\s+or\s+Approach)",
      "label": "DOE Office of Science"},
     {"base": "agencies/dod-cdmrp.yaml",
      # HT9425 funding opportunity numbers (written with or without dashes) or the

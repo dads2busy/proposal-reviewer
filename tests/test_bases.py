@@ -21,7 +21,8 @@ NSF_CONFIRM = ("All NSF proposals are evaluated through use of the two National 
 NIH_FRAMEWORK = ("Factor 1. Importance of the Research (Significance and "
                  "Innovation)")
 
-DOE_CONFIRM = "as found in 10 CFR 605.10 (d), the Office of Science Financial Assistance Rule."
+DOE_CONFIRM = ("10 CFR 605.10 (d), the Office of Science Financial Assistance Rule\n"
+               "Appropriateness of the Proposed Method or Approach")
 
 CDMRP_CONFIRM = "CDMRP\n6.2.2. Peer Review Criteria"
 
@@ -88,9 +89,9 @@ BASES = {
         "path": "agencies/doe-science.yaml",
         "label": "DOE Office of Science",
         "detected": [
-            "DE-FOA-0003600: FY 2026 Continuation of Solicitation, Office of "
-            "Science\nU.S. Department of Energy\n" + DOE_CONFIRM,
-            "DE-FOA-0003602: Early Career Research Program (ECRP)\nU.S. Department "
+            "DE-FOA-0003600: Office of Science\n"
+            "U.S. Department of Energy\n" + DOE_CONFIRM,
+            "DE-FOA-0003602: Early Career Research Program\nU.S. Department "
             "of Energy\n" + DOE_CONFIRM,
         ],
         "unconfirmed": [
@@ -99,6 +100,12 @@ BASES = {
             "DE-FOA-0003612: The Genesis Mission\nU.S. Department of Energy, Office "
             "of Science\nOffice of Science Financial Assistance Program Rule, "
             "codified at 10 C.F.R. § 605 (2014).",
+            # Real Genesis RFA, Focus Area C review pages: Office of Science and
+            # 605.10(d) are both named, but the criteria are the RFA's own.
+            "DE-FOA-0003612\nOffice of Science\n1. Scientific and/or "
+            "Technical Merit and Impact\n2. Technical Approach, Methods, and "
+            "Feasibility\nevaluated based on the criteria codified at 10 C.F.R. "
+            "§ 605.10(d).",
             # Not Office of Science: no 605.10(d) citation.
             "DE-FOA-0003500: Advanced Research Projects\nU.S. Department of Energy\n"
             "Applications are reviewed under the criteria in this announcement.",
