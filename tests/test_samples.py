@@ -175,5 +175,29 @@ class TestDryRunCountsSamples(unittest.TestCase):
         self.assertIn("Model calls per model: 2 per sample, 4 in all (2 samples)\n", out)
 
 
+
+class TestScoringScale(unittest.TestCase):
+    """The scoring prompt gives every model the same scale, so two models'
+    scores mean the same thing (Kimi and qwen differed by 34.5 of 104 on the
+    practice proposal when each made up its own)."""
+
+    def prompt(self):
+        return pr.SYSTEM_TEMPLATE.format(role="a reviewer")
+
+    def test_scale_has_every_band(self):
+        p = self.prompt()
+        for band in ("full points", "three quarters", "half", "a quarter", "0 when"):
+            self.assertIn(band, p)
+
+    def test_no_push_to_be_critical(self):
+        self.assertNotIn("critical", self.prompt())
+
+    def test_still_grounded_and_names_gaps(self):
+        p = self.prompt()
+        self.assertIn("grounded only in the provided text", p)
+        self.assertIn("gap", p)
+        self.assertIn('"awarded": <int>', p)
+
+
 if __name__ == "__main__":
     unittest.main()
