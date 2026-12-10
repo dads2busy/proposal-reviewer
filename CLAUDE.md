@@ -72,6 +72,10 @@ measured on a 318-token prompt and does not survive at real section sizes.
 - `run_review.sh` / `setup_rivanna.sh`: Rivanna wrappers. `run_review.sh` checks,
   then `sbatch`es one review; it picks the partition from the mode (`standard` for
   UVA-only, `gpu` for hybrid, never `bii-gpu`, which the UVA API refuses).
+- `merge_proposal.py`: merges a narrative and its attachments into one Markdown file;
+  each attachment becomes a numbered top-level section after the narrative's last,
+  placed before the config's `stop_marker` (via the engine's `stop_marker_pos`) so it
+  is scored. `run_review.sh FILE... CONFIG` runs it when given several files.
 - `config_loader.py`: loads a config and resolves `extends`, merging it onto a base
   under `configs/agencies/`. `trace_check.py` checks that each drafted criterion's
   `source` quote appears in the solicitation, and marks the ones that fail.

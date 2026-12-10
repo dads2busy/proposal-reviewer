@@ -70,7 +70,11 @@ schedule as section 10 and a digest of the task descriptions as section 11:
     python build_review_input.py
 
 Run it again whenever any of the three files changes. A proposal that is a single
-`.docx` or `.pdf` skips this step.
+`.docx` or `.pdf` skips this step. Most proposals in several files need no script of
+their own: `merge_proposal.py` in this repo merges a narrative and its attachments,
+and `run_review.sh` runs it when given several files (see "Proposals in several
+files" in the README). IGoR has its own script because it reads the Gantt bars from
+cell colours and shortens the task description document.
 
 ## 4. Create the config
 
