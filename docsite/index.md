@@ -1,5 +1,5 @@
 ---
-title: Proposal Reviewer
+title: Desk Reject - A Proposal Reviewer
 hide:
   - toc
 ---

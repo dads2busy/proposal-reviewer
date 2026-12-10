@@ -1,4 +1,4 @@
-# proposal-reviewer
+# Desk Reject - A Proposal Reviewer
 
 Scores a grant proposal against the funding opportunity's rubric and writes a report
 of strengths, gaps and recommended fixes. Two models score every criterion, a keyword

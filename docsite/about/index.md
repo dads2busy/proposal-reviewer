@@ -1,8 +1,8 @@
 # About
 
-Proposal Reviewer scores a grant proposal draft against the rubric of the funding
-opportunity it answers, and writes a report of strengths, gaps and recommended
-fixes. It is built for UVA researchers and runs on UVA's research computing.
+Desk Reject is a proposal reviewer. It scores a grant proposal draft against the
+rubric of the funding opportunity it answers, and writes a report of strengths,
+gaps and recommended fixes. It is built for UVA researchers and runs on UVA's research computing.
 
 ## Drafts never reach a commercial provider
 
