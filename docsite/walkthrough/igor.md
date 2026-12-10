@@ -1,1 +1,1 @@
-# walkthrough/igor
+--8<-- "docs/walkthrough-igor.md"

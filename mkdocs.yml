@@ -9,6 +9,9 @@ docs_dir: docsite
 exclude_docs: |
   requirements.txt
 
+validation:
+  anchors: warn
+
 theme:
   name: material
   font:
@@ -50,6 +53,7 @@ markdown_extensions:
   - attr_list
   - md_in_html
   - footnotes
+  - def_list
   - pymdownx.details
   - pymdownx.superfences:
       custom_fences:
