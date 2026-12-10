@@ -1,6 +1,6 @@
 # Walkthrough: reviewing the ARPA-H IGoR proposal
 
-This follows the README's [quick start](../README.md#quick-start-uva-hpc) with a real
+This follows the [Get started](https://dads2busy.github.io/proposal-reviewer/get-started/) and [Guide](https://dads2busy.github.io/proposal-reviewer/guide/config/) steps with a real
 proposal: SPIRALE, a response to ARPA-H's IGoR (Intelligent Generator of Research)
 Innovative Solutions Opening. Every output below is copied from runs on Rivanna on
 2026-11-30, trimmed where marked. Paths use the folder where the IGoR files live in
@@ -11,7 +11,7 @@ split across two appendices, and the proposal is split across three files.
 
 The SPIRALE proposal is unpublished, so its files are not in this repo and this
 walkthrough is for reading alongside your own run. To run every step yourself, use
-the [practice kit](../examples/igor-practice/README.md): a fictional IGoR proposal
+the [practice kit](https://dads2busy.github.io/proposal-reviewer/practice/igor/): a fictional IGoR proposal
 with exercises and an answer key.
 
 ## 1. Get a UVA API key
@@ -229,5 +229,5 @@ differs by 2 or more points between the samples (marked ★) is one the model is
 about. For a second, independent opinion, run the same command with `--hybrid` after
 a one-time `bash setup_rivanna.sh --pull-models`.
 
-[What the report contains](../README.md#what-the-report-contains) explains each
+[Read the report](https://dads2busy.github.io/proposal-reviewer/guide/report/) explains each
 section of the combined report.

@@ -28,7 +28,7 @@ biosketches and facilities document are not part of the review input. `nih.aims`
 listed among the sections no criterion reads, which is expected: the base maps it so
 that it does not fold into Significance, but scores nothing from it.
 
-To review it, follow exercise 1 of the [IGoR practice kit](../igor-practice/README.md)
+To review it, follow exercise 1 of the [IGoR practice kit](https://dads2busy.github.io/proposal-reviewer/practice/igor/)
 with this proposal and config:
 
     bash run_review.sh examples/nih-practice/proposal.md configs/agencies/nih-research.yaml \

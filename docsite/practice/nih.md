@@ -1,0 +1,1 @@
+--8<-- "examples/nih-practice/README.md"

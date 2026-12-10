@@ -9,11 +9,10 @@ people and the organizations are made up.
 It has deliberate weaknesses, listed in the [answer key](#answer-key) below. Run the
 exercises first, then compare the report with the key.
 
-The [IGoR walkthrough](../../docs/walkthrough-igor.md) shows the same steps on a real
+The [IGoR walkthrough](https://dads2busy.github.io/proposal-reviewer/walkthrough/igor/) shows the same steps on a real
 proposal, with the output of each command.
 
-Before starting, finish steps 1 and 2 of the README's
-[quick start](../../README.md#quick-start-uva-hpc) (API key and install). Run
+Before starting, finish [Get started](https://dads2busy.github.io/proposal-reviewer/get-started/) (API key and install). Run
 everything below from the repo on a Rivanna login node:
 
     cd ~/git/proposal-reviewer

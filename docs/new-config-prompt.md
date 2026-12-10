@@ -2,8 +2,8 @@
 
 `draft_config.py` sends this prompt for you, with the files below attached, so on
 Rivanna you do not need this page. It is for drafting a config in a chat window
-instead. The steps around it are in the README under
-[Creating a config for a new proposal](../README.md#creating-a-config-for-a-new-proposal).
+instead. The steps around it are under
+[Make a config](https://dads2busy.github.io/proposal-reviewer/guide/config/).
 
 The script reads all three prompts from between the `---` lines below, so keep that layout
 when editing them.
