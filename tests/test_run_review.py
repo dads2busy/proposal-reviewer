@@ -119,21 +119,23 @@ class TestSubmitGates(unittest.TestCase):
         bindir.mkdir()
         self.marker = self.dir / "sbatch-called"
         sbatch = bindir / "sbatch"
-        sbatch.write_text(f"#!/bin/sh\ncat >/dev/null\ntouch '{self.marker}'\n"
+        self.job = self.dir / "job.sh"
+        sbatch.write_text(f"#!/bin/sh\ncat >'{self.job}'\ntouch '{self.marker}'\n"
                           "echo 4242\n")
         sbatch.chmod(sbatch.stat().st_mode | stat.S_IXUSR)
         self.home, self.bindir = home, bindir
         self.proposal = self.dir / "proposal.md"
         self.proposal.write_text(PROPOSAL)
 
-    def submit(self, cfg_text, *flags):
+    def submit(self, cfg_text, *flags, files=None):
         cfg = self.dir / "cfg.yaml"
         cfg.write_text(cfg_text)
         env = dict(os.environ, HOME=str(self.home),
                    PYTHONUSERBASE=site.getuserbase(),
                    PATH=f"{self.bindir}:{os.environ['PATH']}")
+        names = " ".join(f'"{f}"' for f in (files or [self.proposal]))
         cmd = ('module() { :; }; export -f module; '
-               f'bash "{SCRIPT}" "{self.proposal}" "{cfg}" --ollama '
+               f'bash "{SCRIPT}" {names} "{cfg}" --ollama '
                '--account acct ' + " ".join(flags))
         return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True,
                               env=env)
@@ -198,6 +200,47 @@ class TestSubmitGates(unittest.TestCase):
         r = self.submit(cfg)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(self.marker.exists())
+
+
+CLEAN = (CFG.replace('section: "9"', 'section: "1"').replace("trace: unverified", "x: 1"))
+
+
+class TestSeveralFiles(TestSubmitGates):
+    """Several proposal files before the config are merged with merge_proposal.py,
+    and the merged file is dry-run and reviewed."""
+
+    def setUp(self):
+        super().setUp()
+        self.budget = self.dir / "budget.md"
+        self.budget.write_text("Personnel costs are 40 percent.\n")
+
+    def test_two_files_are_merged_and_the_merge_is_reviewed(self):
+        cfg = CLEAN.replace('{id: m, section: "1"', '{id: m, section: "2"')
+        r = self.submit(cfg, files=[self.proposal, self.budget])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        merged = self.dir / "proposal_merged.md"
+        self.assertIn("# 2. budget", merged.read_text())
+        self.assertIn(str(merged), self.job.read_text())
+        self.assertIn("section 2", r.stdout)
+
+    def test_outdir_holds_the_merged_file(self):
+        out = self.dir / "reviews"
+        r = self.submit(CLEAN, "--outdir", str(out), files=[self.proposal, self.budget])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((out / "proposal_merged.md").exists())
+        self.assertFalse((self.dir / "proposal_merged.md").exists())
+
+    def test_missing_attachment_refused(self):
+        r = self.submit(CLEAN, files=[self.proposal, self.dir / "nope.md"])
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("nope.md", r.stderr)
+        self.assertFalse(self.marker.exists())
+
+    def test_one_file_is_not_merged(self):
+        r = self.submit(CLEAN)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse((self.dir / "proposal_merged.md").exists())
+        self.assertIn(str(self.proposal), self.job.read_text())
 
 
 if __name__ == "__main__":
