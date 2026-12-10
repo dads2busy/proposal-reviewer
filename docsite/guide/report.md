@@ -36,6 +36,38 @@ do not overwrite each other:
 5. **Strengths:** criteria where both models gave at least 80% of the points.
 6. **Required phrases** the keyword scan did not find.
 
+## An example report
+
+These are parts of the HTML report from one review of the
+[IGoR practice proposal](../practice/igor.md) with `configs/arpa-h-igor.yaml`, run
+on 2026-12-10 with the default models (Kimi in both slots). The PDF has the same
+content. Long sections are cut where marked.
+
+<figure markdown="span">
+  ![The report heading and the overall scores table: subtotals for criteria C1, C2 and C3, keyword coverage 78%, and totals of 38.0 and 37.5 of 104](report-images/overall-scores.png){ loading=lazy }
+  <figcaption>The heading says both columns are the same model run twice, and that each score is the mean of 2 samples. Then 1, Overall scores: a subtotal for each of the solicitation's criteria, and the total.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The first of the top recommendations, with a Do paragraph and a Why paragraph, and 15.5 points at stake](report-images/top-recommendations.png){ loading=lazy }
+  <figcaption>2, Top recommendations: each names a criterion and the section it reads (§7.1), the points both columns lost on it, what to do and why. This is the first of seven.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The per-criterion scores table: sixteen criteria with their maximum points and each run's mean score with its range, such as 5.5 (4–7)](report-images/per-criterion.png){ loading=lazy }
+  <figcaption>3, Per-criterion scores: the mean of each slot's samples, with the lowest and highest in brackets. No criterion has a ★, because the two columns are never 2 or more points apart.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The first priority gap, team expertise across all four technical areas, with the gaps each run named](report-images/priority-gaps.png){ loading=lazy }
+  <figcaption>4, Priority gaps: the reasons each run gave for the points it took off, ranked by points lost. The report lists every reason; seven of the first gap's are shown here.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The missing phrases table, ten phrases such as project manager and software architect, followed by the final totals](report-images/missing-phrases.png){ loading=lazy }
+  <figcaption>6, Missing phrases, and 7, Final. Section 5, Strengths, is empty in this review: no criterion got 80% of its points from both columns, which is expected for a practice draft written with weaknesses. The missing "project manager" and "software architect" match recommendation 2 and the kit's answer key.</figcaption>
+</figure>
+
 For each criterion, a model sees only the criterion, what reviewers look for (from
 the config), and the matching section of the proposal. It awards 0 to the maximum
 points and lists strengths and gaps. A criterion whose section cannot be found gets
