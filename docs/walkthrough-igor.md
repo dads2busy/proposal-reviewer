@@ -1,4 +1,4 @@
-# Walkthrough: reviewing the ARPA-H IGoR proposal
+# A real example: reviewing an ARPA-H IGoR proposal
 
 This follows the [Get started](https://dads2busy.github.io/proposal-reviewer/get-started/) and [Guide](https://dads2busy.github.io/proposal-reviewer/guide/config/) steps with a real
 proposal: SPIRALE, a response to ARPA-H's IGoR (Intelligent Generator of Research)
@@ -10,7 +10,7 @@ The IGoR package has two things that make it a useful example: the solicitation 
 split across two appendices, and the proposal is split across three files.
 
 The SPIRALE proposal is unpublished, so its files are not in this repo and this
-walkthrough is for reading alongside your own run. To run every step yourself, use
+example is for reading alongside your own run. To run every step yourself, use
 the [practice kit](https://dads2busy.github.io/proposal-reviewer/practice/igor/): a fictional IGoR proposal
 with exercises and an answer key.
 

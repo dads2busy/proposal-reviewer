@@ -32,7 +32,7 @@ Project conventions for working on the engine are in `CLAUDE.md`.
 
 The pages are in `docsite/`, with `mkdocs.yml` at the top of the repository. Some
 pages include files that live elsewhere in the repository (the practice kits, the
-IGoR walkthrough, the drafting prompt and the config schema), so edit those files,
+real IGoR example, the drafting prompt and the config schema), so edit those files,
 not the page that includes them. To preview the site:
 
 ```text

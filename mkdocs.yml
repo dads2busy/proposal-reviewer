@@ -80,13 +80,13 @@ nav:
       - IGoR (ARPA-H): practice/igor.md
       - NIH: practice/nih.md
       - NSF: practice/nsf.md
+      - A real example (IGoR): practice/real-example.md
   - Guide:
       - Make a config: guide/config.md
       - Proposals in several files: guide/several-files.md
       - Run a review: guide/run.md
       - Read the report: guide/report.md
       - What a review can tell you: guide/limits.md
-  - Walkthrough: walkthrough/igor.md
   - Reference:
       - Commands: reference/commands.md
       - UVA RC GenAI access: reference/uva-access.md

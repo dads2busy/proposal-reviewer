@@ -16,5 +16,10 @@ check while it runs and where to find the report are explained in
 [exercise 1 of the IGoR kit](igor.md#exercise-1-review-with-the-existing-config),
 so read that exercise first, even if you start with the NIH or NSF proposal.
 
+[A real example](real-example.md) follows one review of a real, unpublished IGoR
+proposal, with the output copied from the runs. Its files are not in this repo, so
+it is for reading; it shows what the kits cannot, such as a solicitation split
+across two appendices and a proposal split across three files.
+
 Each kit's review takes from 25 minutes to a few hours, depending on how busy UVA's
 service is. Submit it with `run_review.sh`, log out, and come back to the report.

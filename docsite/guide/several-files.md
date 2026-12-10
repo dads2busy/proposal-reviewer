@@ -46,4 +46,4 @@ The merge copies each attachment whole. A long attachment can exceed
 `max_section_chars`, which the dry run flags as `⚠ TRUNCATED`. It does not read
 content that a spreadsheet encodes as cell colours, such as Gantt bars. The IGoR
 proposal needed both, so it uses its own `build_review_input.py`, kept beside the
-proposal; the [IGoR walkthrough](../walkthrough/igor.md) shows it.
+proposal; the [real IGoR example](../practice/real-example.md) shows it.
