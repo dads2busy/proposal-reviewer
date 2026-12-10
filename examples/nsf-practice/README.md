@@ -26,7 +26,7 @@ Broader Impacts criteria read the `nsf.bi` section. `nsf.prior` is listed among 
 sections no criterion reads, which is expected: the base maps it only so that it
 ends the Broader Impacts section.
 
-To review it, follow exercise 1 of the [IGoR practice kit](../igor-practice/README.md)
+To review it, follow exercise 1 of the [IGoR practice kit](https://dads2busy.github.io/proposal-reviewer/practice/igor/)
 with this proposal and config:
 
     bash run_review.sh examples/nsf-practice/proposal.md configs/agencies/nsf.yaml \

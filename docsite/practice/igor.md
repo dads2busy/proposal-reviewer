@@ -1,1 +1,1 @@
-# practice/igor
+--8<-- "examples/igor-practice/README.md"

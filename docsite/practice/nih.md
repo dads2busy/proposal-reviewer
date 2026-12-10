@@ -1,1 +1,1 @@
-# practice/nih
+--8<-- "examples/nih-practice/README.md"

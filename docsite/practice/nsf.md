@@ -1,1 +1,1 @@
-# practice/nsf
+--8<-- "examples/nsf-practice/README.md"
