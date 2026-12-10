@@ -9,7 +9,7 @@ The models run on UVA's RC GenAI service, on a local [Ollama](https://ollama.com
 one on each, so a draft never reaches a commercial provider. Reviewing a draft costs
 nothing, so you can review it again after every revision.
 
-**The manual is at [dads2busy.github.io/proposal-reviewer](https://dads2busy.github.io/proposal-reviewer/).**
+**The manual is at [proposal-reviewer.policy-analytics.net](https://proposal-reviewer.policy-analytics.net/).**
 It covers getting access, the practice proposals, making a config, running a review,
 reading the report, and every command and option.
 
@@ -17,7 +17,7 @@ reading the report, and every command and option.
 
 You need a UVA Research Computing account, membership in an allocation, and an API
 key from UVA's RC GenAI service
-([how to get one](https://dads2busy.github.io/proposal-reviewer/get-started/)).
+([how to get one](https://proposal-reviewer.policy-analytics.net/get-started/)).
 On a Rivanna login node:
 
 ```bash
@@ -40,7 +40,7 @@ bash run_review.sh PROPOSAL.docx configs/<short-name>.yaml
 ```
 
 Read the drafted config's notes against the solicitation before the review; the
-manual's [Make a config](https://dads2busy.github.io/proposal-reviewer/guide/config/)
+manual's [Make a config](https://proposal-reviewer.policy-analytics.net/guide/config/)
 page says what to check. The practice kits are in [`examples/`](examples/).
 
 ## Development
@@ -53,5 +53,5 @@ python -m unittest discover -s tests
 ```
 
 Project conventions are in `CLAUDE.md`. The manual's pages are in `docsite/`; see
-[Other tools](https://dads2busy.github.io/proposal-reviewer/reference/other-tools/)
+[Other tools](https://proposal-reviewer.policy-analytics.net/reference/other-tools/)
 for building it.

@@ -8,7 +8,7 @@ a combined report. See @README.md for the user-facing overview.
 
 **The user manual is the docs site in `docsite/`** (MkDocs Material, `mkdocs.yml`,
 deployed by `.github/workflows/docs.yml` to
-https://dads2busy.github.io/proposal-reviewer/). Each fact has one home: put
+https://proposal-reviewer.policy-analytics.net/). Each fact has one home: put
 user-facing explanations on a site page, not in the README, which holds only a short
 description and the quick-start commands. Some pages include files in place with
 snippets (the kit READMEs, `docs/walkthrough-igor.md`, `docs/new-config-prompt.md`,
