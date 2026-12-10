@@ -137,7 +137,7 @@ if printf '%s\n' "$report" | grep -Eq '^ *[^ ]+ +NO +'; then
         echo "    Some criteria found no section; they will score 0. Submitting anyway (--force)."
     else
         die "Some criteria found no section (\`NO\` above) and would score 0. Fix the
-       config (see \"Creating a config\" in README.md), or pass --force."
+       config (see https://dads2busy.github.io/proposal-reviewer/guide/config/), or pass --force."
     fi
 fi
 # A truncated criterion is scored on the start of its section only, and a whole-

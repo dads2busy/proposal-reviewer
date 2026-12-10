@@ -19,7 +19,8 @@ Usage:
 
 Requires: pyyaml (pip install pyyaml); pandoc + pdftotext for extraction/rendering;
 and, for local models, an Ollama (>=0.19) with those models pulled. Remote providers
-are declared per-config under `providers:` and keyed from .env — see README.md.
+are declared per-config under `providers:` and keyed from .env; see
+https://dads2busy.github.io/proposal-reviewer/reference/models/
 """
 
 import argparse, datetime, json, math, os, re, subprocess, sys
