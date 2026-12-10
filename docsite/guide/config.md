@@ -168,6 +168,148 @@ compare the list with the solicitation's own requirements.
 Add what is missing to a criterion's `look_for` by hand. The two calls take a few
 more minutes; `--no-requirements` skips them.
 
+### Example: checking the notes
+
+These two examples come from a config drafted on 2026-12-10, as in
+[exercise 2 of the IGoR kit](../practice/igor.md), from the public IGoR
+solicitation and checked against the practice proposal. Each row puts a passage of
+the notes beside the passage of the solicitation it has to match.
+
+<div class="pr-check" role="table" aria-label="Four checks of configs/my-igor.notes.md against the IGoR solicitation">
+  <div class="pr-check__head" role="row">
+    <span role="columnheader">In configs/my-igor.notes.md</span>
+    <span role="columnheader">In the solicitation</span>
+    <span role="columnheader">Result</span>
+  </div>
+  <div class="pr-check__row" role="row">
+    <div class="pr-check__notes" role="cell" data-label="In the notes">
+      <p><em>Base criteria with sub-criteria</em><br>
+      Criterion 1: New max: 20 (reduced from 50 to its keep value)<br>
+      Criterion 2: New max: 12 (reduced from 30 to its keep value)<br>
+      Criterion 3: New max: 8 (reduced from 20 to its keep value)</p>
+      <p><em>Uncertain encoding</em><br>the solicitation provides no point values</p>
+    </div>
+    <div class="pr-check__sol" role="cell" data-label="In the solicitation">
+      <p>All proposals will be evaluated using the following evaluation criteria, listed in
+      descending order of importance.</p>
+      <cite>Appendix C, p. 4</cite>
+    </div>
+    <div class="pr-check__verdict" role="cell" data-label="Result">
+      <b>Matches</b>
+      <p>No points are published, and the groups' 50, 30 and 20 points follow the stated order.</p>
+    </div>
+  </div>
+  <div class="pr-check__row" role="row">
+    <div class="pr-check__notes" role="cell" data-label="In the notes">
+      <p><em>Requirements, Not scored</em><br>
+      R45. Address Criterion 4: Assessment of Proposed Cost/Price<br>
+      (missing from the configuration)</p>
+    </div>
+    <div class="pr-check__sol" role="cell" data-label="In the solicitation">
+      <p>Criterion 4: Assessment of Proposed Cost/Price. All proposals will be evaluated to
+      determine the reasonableness or value of the estimated price/cost proposed to
+      accomplish the technical approach.</p>
+      <cite>Appendix C, p. 5</cite>
+    </div>
+    <div class="pr-check__verdict" role="cell" data-label="Result">
+      <b>Rightly left out</b>
+      <p>Cost is judged from the separate cost proposal (Appendix C.3), not the narrative.</p>
+    </div>
+  </div>
+  <div class="pr-check__row" role="row">
+    <div class="pr-check__notes" role="cell" data-label="In the notes">
+      <p><em>Trace check failures</em><br>
+      TA3: Layered Protocol Architecture and Standards: source quote 1 of 3 not found in the
+      solicitation</p>
+      <p><em>The quote, in the config</em><br>
+      TA3 performers should describe a protocol stack supporting, at a minimum, the following
+      abstractions: Intent; Protocols; Calibration; Hardware.</p>
+    </div>
+    <div class="pr-check__sol" role="cell" data-label="In the solicitation">
+      <p>TA3 performers should describe a protocol stack supporting, at a minimum, the
+      following abstractions:<br>
+      &bull; Intent: Specifies what needs to be done in declarative terms ...<br>
+      &bull; Protocols: Define standard processes ...<br>
+      &bull; Calibration: Standardizes parameters ...<br>
+      &bull; Hardware: Contains machine-specific settings ...</p>
+      <cite>Appendix A, p. 7</cite>
+    </div>
+    <div class="pr-check__verdict" role="cell" data-label="Result" data-kind="act">
+      <b>Criterion right; fix the quote</b>
+      <p>The model joined four bullets into one sentence. Cut the quote to the words before
+      the first bullet.</p>
+    </div>
+  </div>
+  <div class="pr-check__row" role="row">
+    <div class="pr-check__notes" role="cell" data-label="In the notes">
+      <p><em>Requirements, Not scored</em><br>
+      R49. Demonstrate compliance with software component standards and open-source
+      alignment<br>(missing from the configuration)</p>
+    </div>
+    <div class="pr-check__sol" role="cell" data-label="In the solicitation">
+      <p>Technical solutions that contain software elements with commercial-friendly
+      open-source licenses (e.g., Massachusetts Institute of Technology, Berkley Software
+      Distribution, or Apache 2.0) are preferred.</p>
+      <cite>Appendix C, section 3.3.3, p. 7</cite>
+      <p>... the evaluation may take into consideration the extent to which the proposed
+      intellectual property (IP) rights structure and software components will potentially
+      impact the ability to commercialize the technology and adhere to open-source
+      solutions and/or standards.</p>
+      <cite>Appendix C, Criterion 1, p. 5</cite>
+    </div>
+    <div class="pr-check__verdict" role="cell" data-label="Result" data-kind="act">
+      <b>Gap: add it</b>
+      <p>Reviewers may weigh it under Criterion 1, and no criterion asks for a license.</p>
+    </div>
+  </div>
+</div>
+
+### Example: making a correction
+
+The last row is a gap. Unlike the draft described above, this one's list did include
+the open-source preference, but no criterion scored it. The steps below add it to the
+config by hand.
+
+<ol class="pr-steps">
+  <li>
+    <h4>Pick the criterion that reads the right section</h4>
+    <p>A proposal states its license where it describes its commercialization plan.
+    <code>igor.commercialization</code> reads section 6, the Commercialization Strategy,
+    so the requirement goes there. The base criteria, such as <code>arpah.merit</code>,
+    keep the wording the base gives them.</p>
+  </li>
+  <li>
+    <h4>Add the requirement to <code>look_for</code>, and its quote to <code>source</code></h4>
+    <p>Copy the quote from the solicitation word for word, so that it can be found there.</p>
+<pre class="pr-diff"><code>- id: igor.commercialization
+  section: '6'
+  name: Commercialization and Transition Strategy
+  max: 6
+  look_for: Consideration of commercial path, partnerships, and expertise necessary for transition;
+    plans for establishing public-private partnerships, academic funding models, or sustained
+<span class="del">    adoption paths; alignment with open data and metadata layer for ecosystem sustainability.</span><span class="add">    adoption paths; alignment with open data and metadata layer for ecosystem sustainability;
+    software released under a named commercial-friendly open-source license (MIT, BSD or Apache
+    2.0).</span>  source:
+  - proposers should submit a Commercialization Strategy Narrative that ...
+  - A key ingredient in IGoR's long-term success will be the open data and metadata layer ...
+<span class="add">  - Technical solutions that contain software elements with commercial-friendly open-source
+    licenses (e.g., Massachusetts Institute of Technology, Berkley Software Distribution, or
+    Apache 2.0) are preferred.</span></code></pre>
+  </li>
+  <li>
+    <h4>Dry-run again</h4>
+<pre><code>python proposal_reviewer.py examples/igor-practice/proposal.md \
+    --config configs/my-igor.yaml --dry-run
+
+ section  found   words    chars  criterion
+       6    yes      85      575  Commercialization and Transition Strategy (/6)</code></pre>
+    <p>The mapping is unchanged and the config still loads. The criterion now asks for a
+    named license. The practice proposal's section 6 says only "The software will be
+    released as open source.", so a review can now report the missing license as a gap.
+    The kit's revised proposal names Apache 2.0.</p>
+  </li>
+</ol>
+
 ## 4. Fix the section mapping
 
 In the dry run, every criterion should show `found: yes` with a plausible word
