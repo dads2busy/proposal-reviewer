@@ -1,0 +1,91 @@
+site_name: Proposal Reviewer
+site_description: Score a grant proposal draft against its funding opportunity's rubric, on UVA-hosted models, before you submit
+site_url: https://aaron.policy-analytics.net/proposal-reviewer/
+repo_url: https://github.com/dads2busy/proposal-reviewer
+repo_name: dads2busy/proposal-reviewer
+edit_uri: edit/main/docsite/
+
+docs_dir: docsite
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  font:
+    text: Public Sans
+    code: JetBrains Mono
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - footnotes
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Get started: get-started/index.md
+  - Practice:
+      - practice/index.md
+      - IGoR (ARPA-H): practice/igor.md
+      - NIH: practice/nih.md
+      - NSF: practice/nsf.md
+  - Guide:
+      - Make a config: guide/config.md
+      - Proposals in several files: guide/several-files.md
+      - Run a review: guide/run.md
+      - Read the report: guide/report.md
+      - What a review can tell you: guide/limits.md
+  - Walkthrough: walkthrough/igor.md
+  - Reference:
+      - Commands: reference/commands.md
+      - UVA RC GenAI access: reference/uva-access.md
+      - Models and backends: reference/models.md
+      - Config keys: reference/config-keys.md
+      - The drafting prompt: reference/drafting-prompt.md
+      - Troubleshooting: reference/troubleshooting.md
+      - Other tools: reference/other-tools.md
+  - About: about/index.md
