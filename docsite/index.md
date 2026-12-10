@@ -43,14 +43,24 @@ hide:
     <a class="pr-block__link" href="practice/">Pick a practice kit</a>
   </section>
   <section class="pr-block" style="--swatch:var(--pr-ramp-3)">
-    <h2>Run a review</h2>
-    <p>Draft a config from the solicitation, check it, and submit the review as a batch job. You can log out while it runs.</p>
+    <h2>Make a config</h2>
+    <p>Draft a config from the solicitation, check its criteria and points against the solicitation, and fix the section mapping.</p>
     <a class="pr-block__link" href="guide/config/">Make a config</a>
+  </section>
+  <section class="pr-block" style="--swatch:var(--pr-ramp-3)">
+    <h2>Run a review</h2>
+    <p>Submit the review as a batch job, choose the models, and follow it. You can log out while it runs.</p>
+    <a class="pr-block__link" href="guide/run/">Run a review</a>
   </section>
   <section class="pr-block" style="--swatch:var(--pr-ramp-4)">
     <h2>Read your report</h2>
     <p>Scores with their range, the gaps both models name, and the fixes ranked first. Know what a high score does and does not mean.</p>
     <a class="pr-block__link" href="guide/report/">Read the report</a>
+  </section>
+  <section class="pr-block" style="--swatch:var(--pr-muted)">
+    <h2>When something fails</h2>
+    <p>Each error message the scripts print, what it means, and how to fix it.</p>
+    <a class="pr-block__link" href="reference/troubleshooting/">Troubleshooting</a>
   </section>
 </div>
 
