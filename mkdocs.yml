@@ -6,6 +6,9 @@ repo_name: dads2busy/proposal-reviewer
 edit_uri: edit/main/docsite/
 
 docs_dir: docsite
+copyright: >-
+  Questions or problems: Aaron D. Schroeder, Biocomplexity Institute, University of Virginia,
+  <a href="mailto:ads7fg@virginia.edu">ads7fg@virginia.edu</a>
 exclude_docs: |
   requirements.txt
 

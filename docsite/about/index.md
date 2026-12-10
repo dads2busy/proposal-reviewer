@@ -55,3 +55,11 @@ The code is at
 It grew out of a script written for one DOE proposal that used two commercial
 models, and was rebuilt to work for any funding opportunity from a config file and
 to keep drafts at UVA.
+
+## Contact
+
+Aaron D. Schroeder, Research Associate Professor, Social and Decision Analytics
+Division, Biocomplexity Institute, University of Virginia:
+[ads7fg@virginia.edu](mailto:ads7fg@virginia.edu). Write with questions, problems
+or a sponsor you would like a base config for, or open an
+[issue on GitHub](https://github.com/dads2busy/proposal-reviewer/issues).
