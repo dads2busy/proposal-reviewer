@@ -57,8 +57,9 @@ hide:
 ## Why your draft stays at UVA
 
 An unpublished proposal should not go to a commercial AI provider. The reviewer
-uses only UVA's RC GenAI service, which UVA hosts, or a model running on a Rivanna
-GPU node. It never calls OpenAI, Anthropic, Google or another commercial API. See
+sends your draft to UVA's RC GenAI service, which UVA hosts, or to a model running on
+a GPU node your job holds. The configs in this repository name only those, and the
+project does not add commercial providers such as OpenAI, Anthropic or Google. See
 [About](about/index.md) for how a review works.
 
 ## What a review is for

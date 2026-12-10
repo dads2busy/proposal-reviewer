@@ -8,11 +8,11 @@ a combined report. See @README.md for the user-facing overview.
 
 **The user manual is the docs site in `docsite/`** (MkDocs Material, `mkdocs.yml`,
 deployed by `.github/workflows/docs.yml` to
-https://aaron.policy-analytics.net/proposal-reviewer/). Each fact has one home: put
+https://dads2busy.github.io/proposal-reviewer/). Each fact has one home: put
 user-facing explanations on a site page, not in the README, which holds only a short
 description and the quick-start commands. Some pages include files in place with
 snippets (the kit READMEs, `docs/walkthrough-igor.md`, `docs/new-config-prompt.md`,
-`.claude/rules/writing-configs.md` from line 7), so links in those files must be
+`.claude/rules/writing-configs.md` from line 8, below its front matter and H1), so links in those files must be
 absolute site or GitHub URLs. The site quotes only practice-kit scores, never scores
 from real proposals. `tests/test_docsite.py` checks the nav and the prose; CI runs
 `mkdocs build --strict`, which fails on a broken link or anchor.

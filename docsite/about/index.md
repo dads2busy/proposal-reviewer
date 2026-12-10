@@ -9,13 +9,16 @@ fixes. It is built for UVA researchers and runs on UVA's research computing.
 An unpublished proposal must not be sent to a commercial third party. The reviewer
 uses two kinds of model, and both stay inside UVA:
 
-- **UVA RC GenAI** (Kimi K2.5), a service that UVA Research Computing hosts. It
-  answers only from Rivanna's nodes.
+- **UVA RC GenAI** (Kimi K2.5), a service that UVA Research Computing hosts. Its
+  API answers from some Rivanna nodes and not from outside UVA (see
+  [UVA RC GenAI access](../reference/uva-access.md)).
 - **A local model** (`qwen2.5:32b` or `gemma3:27b`) run with Ollama on a Rivanna GPU
-  node that your job holds.
+  node that your job holds, or on your own computer.
 
-The reviewer has no code for OpenAI, Anthropic, Google or any other commercial API.
-The solicitation is public, so it may go anywhere; the draft goes only to these two.
+The configs in this repository name only these two, and the project does not add
+OpenAI, Anthropic, Google or any other commercial API. A config names its models,
+so do not point one at a commercial service. The solicitation is public, so it may
+go anywhere; the draft goes only to these two.
 
 ## How a review works
 

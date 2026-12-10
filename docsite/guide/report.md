@@ -69,9 +69,8 @@ node.
 ## Hybrid reviews
 
 In a hybrid review, the two models' totals are not on the same footing.
-`qwen2.5:32b` rarely scores low. On the weak IGoR practice proposal Kimi gave 39 and
-qwen 67.5 of 104; on stronger drafts the two are closer, but the gap does not go
-away. Use the gaps that both models name, which are what the priority gaps and
+`qwen2.5:32b` rarely scores low, so the gap is largest on weak drafts: on the weak
+IGoR practice proposal Kimi gave 39 and qwen 67.5 of 104. Use the gaps that both models name, which are what the priority gaps and
 recommendations are built from, rather than either total.
 
 Before you act on a score, read [What a review can tell you](limits.md).
