@@ -203,6 +203,37 @@ mapping to check that each criterion reads the parts of the proposal it should.
 Each criterion reads only its own sections, so a fix you write later must be in a
 section its criterion reads (see [What a review can tell you](limits.md)).
 
+## What the script does with your draft
+
+**When drafting**, the model writes the config from the solicitation alone; none of
+your draft's text is sent to it. With `--proposal`, the script uses the draft on
+Rivanna after the model replies, for two things:
+
+1. **Fitting the section-size cap.** It splits the draft into sections, finds the
+   largest section a criterion reads, and raises `max_section_chars` and `num_ctx`
+   to hold it, so that the models do not see only the start of a long section.
+2. **A dry run** of the new config against the draft. It shows the section each
+   criterion reads, whether it was found, its word count and any truncation, and
+   its list of sections no criterion reads goes into the notes.
+
+`--proposal` saves a separate dry run and shows a bad mapping at once. You can
+leave it out and draft from the solicitation alone.
+
+**When revising** (`--revise`), the draft is required, and two things from it go to
+the model:
+
+- the dry-run report: criterion names, section numbers, `found`, word counts;
+- the draft's heading lines: `#` lines, short lines that open with a number or a
+  code such as "TA1.", and short lines that are wholly bold or underlined, up to 400
+  of them, each cut to 160 characters.
+
+The model uses them to map each criterion to the headings your draft has. It does
+not receive the text under the headings. The script then dry-runs its reply
+against the draft, and asks the model once more if rows are still unresolved.
+
+In both cases the model is the one the script drafts with: UVA's Kimi by default,
+or a local Ollama model with `--model`. Neither is a commercial service.
+
 ## 5. Keep the config
 
 Commit the config if you work in a clone you push from, but never the proposal, its
