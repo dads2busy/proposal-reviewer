@@ -11,8 +11,10 @@ proposals are invented, so there is nothing private in them.
 | [NIH](nih.md) | NIH (PA-25-301) | A proposal that scores high despite five known weaknesses, and reviewing with the NIH base config. |
 | [NSF](nsf.md) | NSF (PAPPG) | Reviewing with the NSF base config, and the free-form sections that the NSF layout uses. |
 
-The NIH and NSF kits use the review steps from exercise 1 of the IGoR kit, so do that
-one first.
+The NIH and NSF pages give only the command that reviews their proposal. What to
+check while it runs and where to find the report are explained in
+[exercise 1 of the IGoR kit](igor.md#exercise-1-review-with-the-existing-config),
+so read that exercise first, even if you start with the NIH or NSF proposal.
 
 Each kit's review takes from 25 minutes to a few hours, depending on how busy UVA's
 service is. Submit it with `run_review.sh`, log out, and come back to the report.
