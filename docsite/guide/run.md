@@ -65,7 +65,7 @@ Then [read the report](report.md).
   two reviewers agree. The second slot runs at a higher temperature (0.6) so that
   it samples more widely.
 - **Hybrid** gives two independent opinions from different model families. It needs
-  Ollama and `qwen2.5:32b` installed once, with
+  Ollama and `qwen2.5:32b` installed once, from a login node, with
   `bash setup_rivanna.sh --pull-models` (about 43 GB into your home directory).
   `run_review.sh` starts `ollama serve` on the compute node for you, on the general
   `gpu` partition, because the UVA API refuses `bii-gpu`. Of the 58 minutes on
@@ -73,7 +73,8 @@ Then [read the report](report.md).
   A6000, and the synthesis took 6. The two models' totals are not on the same
   footing; see [Read the report](report.md#hybrid-reviews).
 - **Ollama only** needs no UVA key, and the same one-time
-  `bash setup_rivanna.sh --pull-models` as a hybrid run.
+  `bash setup_rivanna.sh --pull-models` as a hybrid run. If you run it interactively
+  instead, any GPU partition works, including `bii-gpu` with `--gres=gpu:v100:1`.
 
 Kimi's speed varies with load on UVA's service: one pass over the 16 IGoR criteria
 took 46 minutes on 2026-11-19 and 10 minutes on 2026-11-30. At the slower pace, a
@@ -141,7 +142,8 @@ A full run starts by pinging both models (the `--check-provider` check) and stop
 either fails. Model A reviews every criterion before model B makes any call, so
 without this check a dead second backend would show up only after model A's whole
 pass. A local model gets up to ten minutes to answer the ping, since that call is
-what loads it into memory; a remote one gets one minute.
+what loads it into memory; a remote one gets one minute. `--dry-run` makes no model
+calls and skips the check.
 
 ### Detaching and coming back
 

@@ -31,4 +31,4 @@ exceeds what the window can hold. Section subtotals roll up via `section_groups`
 checkable requirements that models sometimes miss (specific platforms, named hubs,
 required attachments).
 
---8<-- ".claude/rules/writing-configs.md:7"
+--8<-- ".claude/rules/writing-configs.md:8"

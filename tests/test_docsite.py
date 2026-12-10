@@ -35,8 +35,8 @@ def nav_pages():
 
 
 def prose(text):
-    """Text outside fenced code blocks."""
-    return re.sub(r"^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
+    """Text outside fenced code blocks (``` or ~~~, three or more)."""
+    return re.sub(r"^((?:`{3,}|~{3,})).*?^\1", "", text, flags=re.S | re.M)
 
 
 @unittest.skipUnless((REPO / "mkdocs.yml").exists(), "no docs site yet")
@@ -59,6 +59,21 @@ class TestDocsite(unittest.TestCase):
                 if not (REPO / target.split(":")[0]).is_file():
                     missing.append(f"{p.name}: {target}")
         self.assertEqual(missing, [])
+
+    def test_a_page_with_its_own_title_does_not_include_another(self):
+        """A snippet that starts at a `# ` line gives the page a second H1."""
+        doubled = []
+        for p in SITE.rglob("*.md"):
+            text = p.read_text()
+            has_h1 = re.search(r"^# ", text, re.M)
+            # A snippet inside a fence is shown as text, so its `#` is no heading.
+            for target in re.findall(r'--8<--\s+"([^"]+)"', prose(text)):
+                path, _, start = target.partition(":")
+                lines = (REPO / path).read_text().splitlines()
+                first = lines[int(start.split(":")[0]) - 1 if start else 0]
+                if has_h1 and first.startswith("# "):
+                    doubled.append(f"{p.name}: {target}")
+        self.assertEqual(doubled, [])
 
 
 if __name__ == "__main__":

@@ -191,8 +191,8 @@ A config is one YAML file per funding opportunity. The engine reads it; you neve
 
 ## Procedure to add a proposal
 
-`draft_config.py` automates steps 1-4 and the mapping fixes in 6 (see the README's
-"Creating a config for a new proposal"). Whether drafted by hand or by model, step 2
+`draft_config.py` automates steps 1-4 and the mapping fixes in 6 (see
+https://dads2busy.github.io/proposal-reviewer/guide/config/). Whether drafted by hand or by model, step 2
 still needs a person to check the rubric against the solicitation.
 
 1. Copy the closest existing config in `configs/` as a starting point.

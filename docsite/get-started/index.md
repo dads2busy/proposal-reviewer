@@ -8,7 +8,8 @@ You need three things before your first review:
 - access to UVA's RC GenAI service, which gives you the API key in step 1.
 
 The default review uses UVA's Kimi model only and needs no GPU. Reviews run on
-Rivanna because the UVA API answers only from its nodes (see
+Rivanna because the UVA API answers only from some of its nodes, not from a laptop
+(see
 [UVA RC GenAI access](../reference/uva-access.md)).
 
 ## 1. Get a UVA API key

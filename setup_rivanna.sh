@@ -192,7 +192,7 @@ cat <<EOF
     To run a review, from a login node:
         cd $REPO
         bash run_review.sh PROPOSAL CONFIG$mode_flag
-    It submits the review as a batch job; see README.md for the options.
+    It submits the review as a batch job. Options: https://dads2busy.github.io/proposal-reviewer/reference/commands/
 
     To run one interactively instead (tmux and ijob), load these first:
         module load miniforge texlive/2025
