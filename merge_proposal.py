@@ -18,6 +18,7 @@ table). Run it again whenever any of the files changes.
 """
 
 import argparse
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -25,7 +26,8 @@ import zipfile
 from pathlib import Path
 
 from config_loader import load_config
-from proposal_reviewer import extract_text, parse_sections, stop_marker_pos
+from proposal_reviewer import (cut_at_stop_marker, extract_text, parse_sections,
+                               stop_marker_pos)
 
 SUFFIXES = {".docx", ".pdf", ".md", ".txt", ".tex", ".xlsx"}
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -107,7 +109,8 @@ def demote_headings(text):
     """Bold every line parse_sections would take as a heading."""
     out = []
     for ln in text.splitlines():
-        m = MD_HEADING.match(ln)
+        # Indented too: the engine's stop_marker cut takes an indented `#` line.
+        m = MD_HEADING.match(ln.lstrip())
         if m:
             ln = "**" + PANDOC_ATTRS.sub("", m.group(1)).strip() + "**"
         elif PLAIN_HEADING.match(ln) and "...." not in ln:
@@ -137,13 +140,20 @@ def merge(paths, cfg=None):
         records.append({"name": p.name, "words": len(body.split()), "section": str(n)})
     block = "\n\n".join(f"# {sid}. {title_from(p)}\n\n{body}"
                         for (sid, body), p in zip(parts, paths[1:]))
-    pos = stop_marker_pos(narrative, cfg.get("stop_marker"))
+    marker = cfg.get("stop_marker")
+    pos = stop_marker_pos(narrative, marker)
     if pos is None:
         merged = narrative.rstrip() + "\n\n" + block + "\n"
     else:
-        merged = narrative[:pos].rstrip() + "\n\n" + block + "\n\n" + narrative[pos:]
+        # Without a `#` heading holding the marker (a PDF narrative), the engine
+        # cuts at its first mention, which could now fall inside an attachment.
+        # Making the narrative's cut point a heading keeps the cut there.
+        tail = narrative[pos:]
+        if not tail.lstrip().startswith("#"):
+            tail = "# " + tail
+        merged = narrative[:pos].rstrip() + "\n\n" + block + "\n\n" + tail
 
-    sections = parse_sections(merged, patterns)
+    sections = parse_sections(cut_at_stop_marker(merged, marker), patterns)
     for (sid, body), p in zip(parts, paths[1:]):
         if body and body not in sections.get(sid, {}).get("body", ""):
             print(f"warning: section {sid} does not hold all of {p.name}. A heading "
@@ -169,9 +179,14 @@ def main(argv=None):
             sys.exit(f"File not found: {p}")
         if p.suffix.lower() not in SUFFIXES:
             sys.exit(f"Unsupported file type: {p.name} (use {', '.join(sorted(SUFFIXES))})")
-        if p.resolve() == args.out.resolve():
+        if p.resolve() == args.out.resolve() or (
+                args.out.exists() and os.path.samefile(p, args.out)):
             sys.exit(f"--out would overwrite an input file: {p.name}")
     cfg = load_config(args.config) if args.config else None
+    if cfg is None:
+        print("warning: without --config the attachments go at the end, and a review "
+              "config's stop_marker may cut them. Merge again with --config once the "
+              "config exists (run_review.sh does).", file=sys.stderr)
 
     merged, records = merge(args.files, cfg)
     args.out.parent.mkdir(parents=True, exist_ok=True)

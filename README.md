@@ -576,7 +576,9 @@ name: after a narrative that ends at section 8, the budget justification above
 becomes `# 9. Budget Justification` and the plan `# 10. DMP`. The script prints the
 number each file got. Headings inside an attachment become bold lines, so each
 attachment stays one section. With `--config`, the attachments go before the
-config's `stop_marker`, where they are scored; without it they go at the end.
+config's `stop_marker`, where they are scored. Without it they go at the end, where
+that cut would drop them, so the script warns; merge again with `--config` once the
+config exists. `run_review.sh` always passes it.
 It reads `.docx`, `.pdf`, `.md`, `.txt`, `.tex` and `.xlsx` (each sheet becomes a
 table).
 

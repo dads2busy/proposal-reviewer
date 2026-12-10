@@ -144,6 +144,44 @@ class TestPlacement(MergeTest):
         self.assertIn("warning", r.stderr.lower())
 
 
+class TestMarkerInAttachment(MergeTest):
+    """The engine cuts at a `#` heading holding stop_marker, else at its first
+    mention; an attachment that mentions it must not move the cut."""
+
+    def cfg(self):
+        return self.write("c.yaml", 'name: T\nstop_marker: "References"\ncriteria: []\n')
+
+    def test_plain_text_narrative(self):
+        n = self.write("narr.txt", "1.1 Background\nWe aim.\n\nReferences\nSmith 2020.\n")
+        d = self.write("dmp.txt", "Data plan body.\nWe follow References standards.\n")
+        b = self.write("budget.txt", BUDGET)
+        r = self.run_merge(n, d, b, config=self.cfg())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        scored = parse_sections(cut_at_stop_marker(self.merged(), "References"))
+        self.assertIn("We follow References standards.", scored["2"]["body"])
+        self.assertIn("Personnel costs", scored["3"]["body"])
+        self.assertNotIn("Smith 2020", cut_at_stop_marker(self.merged(), "References"))
+
+    def test_indented_heading_in_attachment(self):
+        n = self.write("narr.md", "# 1. Aims\nWe aim.\n\n# References\nSmith 2020.\n")
+        d = self.write("dmp.md", "Data.\n  # References for data\nMore data.\n")
+        b = self.write("budget.md", BUDGET)
+        r = self.run_merge(n, d, b, config=self.cfg())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        scored = parse_sections(cut_at_stop_marker(self.merged(), "References"))
+        self.assertIn("More data.", scored["2"]["body"])
+        self.assertIn("Personnel costs", scored["3"]["body"])
+
+
+class TestNoConfigWarning(MergeTest):
+    def test_merging_without_a_config_warns(self):
+        n = self.write("narr.md", NARRATIVE)
+        b = self.write("budget.md", BUDGET)
+        r = self.run_merge(n, b)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--config", r.stderr)
+
+
 class TestXlsx(MergeTest):
     def test_sheet_becomes_a_markdown_table(self):
         n = self.write("narr.md", "# 1. Aims\nWe aim.\n")
@@ -178,6 +216,15 @@ class TestRefusals(MergeTest):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("budget.md", r.stderr)
         self.assertEqual(b.read_text(), BUDGET)
+
+    def test_out_naming_an_input_in_other_case(self):
+        n = self.write("narr.md", NARRATIVE)
+        b = self.write("budget.md", BUDGET)
+        if not (self.dir / "NARR.md").exists():
+            self.skipTest("case-sensitive filesystem")
+        r = self.run_merge(n, b, out="NARR.md")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(n.read_text(), NARRATIVE)
 
     def test_one_file_is_refused(self):
         n = self.write("narr.md", NARRATIVE)
