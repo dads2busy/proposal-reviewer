@@ -2,6 +2,11 @@
 # run_review.sh: submit a proposal review to Slurm as a batch job.
 #
 #     bash run_review.sh PROPOSAL CONFIG [options]
+#     bash run_review.sh NARRATIVE ATTACHMENT... CONFIG [options]
+#
+# With several proposal files, the first is the narrative and the rest are its
+# attachments: merge_proposal.py merges them into NARRATIVE_merged.md (beside the
+# narrative, or in --outdir), and that file is checked and reviewed.
 #
 # Run it on a login node. It checks the config against the proposal (a dry run),
 # checks that the backends are usable, then submits the review with sbatch and
@@ -33,7 +38,7 @@ KIMI="uva:Kimi K2.5"
 
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
-usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
 
 mode=uva; account=""; time_limit="5:00:00"; outdir=""; samples=""; mail=0; force=0; pos=()
 while [ $# -gt 0 ]; do
@@ -54,14 +59,19 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ ${#pos[@]} -eq 2 ] || { usage; exit 2; }
+[ ${#pos[@]} -ge 2 ] || { usage; exit 2; }
 
 # Absolute paths: the job starts in the repo, not where you ran this.
 abspath() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd)" "$(basename "$1")"); }
-[ -f "${pos[0]}" ] || die "Proposal not found: ${pos[0]}"
-[ -f "${pos[1]}" ] || die "Config not found: ${pos[1]}"
-proposal=$(abspath "${pos[0]}")
-config=$(abspath "${pos[1]}")
+nfiles=$(( ${#pos[@]} - 1 ))
+files=()
+for f in "${pos[@]:0:$nfiles}"; do
+    [ -f "$f" ] || die "Proposal file not found: $f"
+    files+=("$(abspath "$f")")
+done
+[ -f "${pos[$nfiles]}" ] || die "Config not found: ${pos[$nfiles]}"
+proposal=${files[0]}
+config=$(abspath "${pos[$nfiles]}")
 if [ -n "$outdir" ]; then
     mkdir -p "$outdir" || die "Cannot create --outdir $outdir"
     outdir=$(cd "$outdir" && pwd)
@@ -86,6 +96,15 @@ command -v sbatch >/dev/null || die "No sbatch. Run this on a UVA HPC login node
 set +u; module load miniforge >/dev/null 2>&1 || die "'module load miniforge' failed."; set -u
 export PATH="$HOME/.local/bin:$PATH"
 python3 -c 'import yaml' 2>/dev/null || die "PyYAML is missing. Run: bash setup_rivanna.sh"
+
+# ── several files: merge them ───────────────────────────────────────
+if [ "$nfiles" -gt 1 ]; then
+    first=$(basename "${files[0]}")
+    proposal="${outdir:-$(dirname "${files[0]}")}/${first%.*}_merged.md"
+    step "Merging $nfiles proposal files into $proposal"
+    python3 "$REPO/merge_proposal.py" "${files[@]}" --out "$proposal" --config "$config" \
+        || die "Merging the proposal files failed (see above)."
+fi
 
 # ── account ─────────────────────────────────────────────────────────
 if [ -z "$account" ]; then

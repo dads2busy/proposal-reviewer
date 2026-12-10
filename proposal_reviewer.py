@@ -120,14 +120,21 @@ def cut_at_stop_marker(text, stop_marker):
     which is usually a table-of-contents link or a page-limit note: cutting there
     would leave no sections to score. Text without such a heading (a PDF) is cut
     at the first mention, as before."""
+    pos = stop_marker_pos(text, stop_marker)
+    return text if pos is None else text[:pos]
+
+
+def stop_marker_pos(text, stop_marker):
+    """Where cut_at_stop_marker cuts `text`, or None when the marker is absent.
+    merge_proposal.py inserts attachments here, so that they are scored."""
     if not stop_marker or stop_marker not in text:
-        return text
+        return None
     pos = 0
     for line in text.splitlines(keepends=True):
         if line.lstrip().startswith("#") and stop_marker in line:
-            return text[:pos]
+            return pos
         pos += len(line)
-    return text.split(stop_marker)[0]
+    return text.index(stop_marker)
 
 
 def clean_heading(raw: str) -> str:

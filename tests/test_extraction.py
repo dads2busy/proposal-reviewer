@@ -60,3 +60,25 @@ class TestPdftotext(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStopMarkerPos(unittest.TestCase):
+    """merge_proposal.py inserts attachments where the engine cuts, so the
+    position must be the one cut_at_stop_marker uses."""
+
+    def test_heading_wins_over_earlier_mention(self):
+        from proposal_reviewer import stop_marker_pos, cut_at_stop_marker
+        text = "See References below.\n# 1. Aims\nx\n# References\nr\n"
+        pos = stop_marker_pos(text, "References")
+        self.assertEqual(text[pos:], "# References\nr\n")
+        self.assertEqual(cut_at_stop_marker(text, "References"), text[:pos])
+
+    def test_plain_mention_without_heading(self):
+        from proposal_reviewer import stop_marker_pos
+        text = "1.1 Aims\nx\nReferences\nr\n"
+        self.assertEqual(text[stop_marker_pos(text, "References"):], "References\nr\n")
+
+    def test_absent_marker_is_none(self):
+        from proposal_reviewer import stop_marker_pos
+        self.assertIsNone(stop_marker_pos("no marker", "References"))
+        self.assertIsNone(stop_marker_pos("References", None))
