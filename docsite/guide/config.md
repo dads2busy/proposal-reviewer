@@ -80,7 +80,8 @@ it.
 
 The script looks for the sponsor in the solicitation and prints `Base: ...` or
 `No base: ...`. When a base exists under `configs/agencies/` (NSF, NIH, DOE Office
-of Science, ARPA-H), the model writes a config that starts with `extends:` and
+of Science, ARPA-H, DoD CDMRP, and the Gates, Sloan, Simons and Robert Wood Johnson
+foundations), the model writes a config that starts with `extends:` and
 lists only what this solicitation adds, changes or drops. The script checks that,
 then saves the config with the base's criteria copied in and a `base_copied_from`
 entry naming the base file, its checksum and the criteria dropped from it. Later
